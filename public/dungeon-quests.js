@@ -2527,7 +2527,10 @@ const questClassRestrictions = new Map([
 ]);
 
 export function questAvailableForClass(questId, className) {
-  const requiredClass = questClassRestrictions.get(Number(questId));
+  const id = Number(questId);
+  if (allianceOnlyQuestIds.has(id)) return false;
+
+  const requiredClass = questClassRestrictions.get(id);
   return !requiredClass || !className ||
     String(className).trim().toLowerCase() === requiredClass.toLowerCase();
 }
