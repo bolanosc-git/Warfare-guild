@@ -1,25 +1,6 @@
 // Quest IDs and names are sourced from Wowhead's Forever dungeon guides.
 // Guides may be revised; link through to Wowhead for the latest quest requirements.
-// Alliance-only IDs from Forever quest race masks. Unrestricted and unclassified IDs remain available.
-const allianceOnlyQuestIds = new Set([
-  17, 65, 166, 167, 168, 203, 204, 205, 214, 261,
-  275, 276, 277, 303, 373, 377, 378, 386, 387, 388,
-  391, 463, 484, 704, 707, 720, 722, 723, 724, 725,
-  726, 738, 739, 762, 971, 1050, 1052, 1053, 1100, 1101,
-  1139, 1142, 1199, 1200, 1275, 1360, 1448, 1449, 1450, 1451,
-  1452, 1469, 1475, 1654, 1701, 2040, 2198, 2199, 2200, 2201,
-  2204, 2240, 2398, 2439, 2500, 2501, 2922, 2924, 2926, 2928,
-  2929, 2930, 2947, 2948, 2962, 2988, 2991, 2994, 3445, 3636,
-  3701, 3702, 3765, 4126, 4128, 4141, 4142, 4143, 4182, 4241,
-  4262, 4263, 4282, 4286, 4322, 4341, 4342, 4361, 4362, 4363,
-  4701, 4764, 4765, 4766, 5001, 5002, 5066, 5081, 5089, 5092,
-  5097, 5102, 5343, 5505, 5533, 5537, 5538, 5801, 5803, 6141,
-  6502, 7041, 7065, 7070, 7462, 7482, 7488, 8922, 92344, 92415,
-  92432, 92456, 92457, 92458, 92489, 92742, 92753, 95189, 95194, 95195,
-  95250, 95262, 95263, 95264, 95646, 95647, 95737, 95772, 95787, 95788,
-  95798, 95799, 95809, 95810, 96381, 96391, 96393, 96394, 96403, 96772,
-  96773, 96800, 97130, 97173, 98423, 98815, 98824
-]);
+import { questAvailableToHorde } from "./quest-eligibility.js";
 
 // Forever identifies these as Alliance-only dungeons with no Horde quests.
 const allianceOnlyDungeonIds = new Set(["deadmines", "stockade"]);
@@ -1186,10 +1167,6 @@ const rawDungeonQuestCatalog = [
       {
         "id": 2340,
         "name": "Deliver the Gems"
-      },
-      {
-        "id": 2431,
-        "name": ""
       }
     ]
   },
@@ -1790,10 +1767,6 @@ const rawDungeonQuestCatalog = [
       {
         "id": 92344,
         "name": "Get to the Roots of It"
-      },
-      {
-        "id": 9234,
-        "name": "Icebane Gauntlets"
       },
       {
         "id": 97198,
@@ -2511,30 +2484,10 @@ export const dungeonQuestCatalog = rawDungeonQuestCatalog
   .filter(dungeon => !allianceOnlyDungeonIds.has(dungeon.dungeonId))
   .map(dungeon => ({
     ...dungeon,
-    quests: dungeon.quests.filter(quest => !allianceOnlyQuestIds.has(quest.id))
+    quests: dungeon.quests.filter(quest => questAvailableToHorde(quest.id))
   }));
 
 // Curated Forever quest chains. Steps may include prerequisite quests outside the dungeon index.
-// Class-only dungeon quests are restricted to the named character class.
-const questClassRestrictions = new Map([
-  [1740, "Warlock"], [91858, "Paladin"], [95036, "Paladin"],
-  [1947, "Mage"], [1949, "Mage"], [1950, "Mage"], [1951, "Mage"],
-  [1953, "Mage"], [1954, "Mage"], [1955, "Mage"], [1956, "Mage"],
-  [7463, "Mage"], [7667, "Shaman"], [7668, "Shaman"], [8258, "Shaman"],
-  [7631, "Warlock"], [7502, "Warlock"], [7499, "Warrior"],
-  [7505, "Shaman"], [7498, "Rogue"], [7504, "Priest"],
-  [7500, "Mage"], [7506, "Druid"], [7503, "Hunter"], [7501, "Paladin"]
-]);
-
-export function questAvailableForClass(questId, className) {
-  const id = Number(questId);
-  if (allianceOnlyQuestIds.has(id)) return false;
-
-  const requiredClass = questClassRestrictions.get(id);
-  return !requiredClass || !className ||
-    String(className).trim().toLowerCase() === requiredClass.toLowerCase();
-}
-
 export const dungeonQuestSeries = [
   { id: "rfc-lost-satchel", name: "Lost Satchel", steps: [{ id: 5722 }, { id: 5724, after: [5722] }] },
   { id: "rfc-hidden-enemies", name: "Hidden Enemies", steps: [{ id: 5726 }, { id: 5727, after: [5726] }, { id: 5728, after: [5727] }] },

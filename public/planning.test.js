@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildDungeonPlan } from "./planning.js";
+import { buildDungeonPlan, planningPage } from "./planning.js";
 import { dungeonQuestById } from "./dungeon-quests.js";
 import { countRecentSims, latestReports } from "./sim-reports.js";
 
@@ -26,4 +26,47 @@ test("roster sim coverage counts characters with recent results", () => {
   ];
   const reports = [{ characterId: 1, date: new Date(now - 5 * 86400000).toISOString(), dps: 100 }];
   assert.equal(countRecentSims(members, latestReports(reports), now), 1);
+});
+
+test("Horde plans exclude Alliance quests and count class quests for eligible members only", () => {
+  const roster = [
+    { id: 1, name: "Eusebius", slug: "eusebius", className: "Priest", race: "Undead" },
+    { id: 2, name: "Tharok", slug: "tharok", className: "Warrior", race: "Orc" },
+    { id: 3, name: "Mogra", slug: "mogra", className: "Warlock", race: "Orc" }
+  ].map(character => ({
+    ...character, level: 30, activeAvailable: true, completedAvailable: true,
+    activeQuestIds: [1198, "6561", "1740", "1838"], completedQuestIds: [1198, "1740", "1838"]
+  }));
+  const plan = buildDungeonPlan({ characters: roster });
+  const bfd = plan.find(row => row.dungeon.id === "blackfathom-deeps");
+  assert.ok(!bfd.quests.some(quest => quest.id === 1198 || quest.id === 1200));
+  assert.deepEqual(bfd.quests.find(quest => quest.id === 6561).active.map(member => member.id), [1, 2, 3]);
+  const orb = bfd.quests.find(quest => quest.id === 1740);
+  assert.deepEqual(orb.active.map(member => member.id), [3]);
+  assert.deepEqual(orb.completedMembers.map(member => member.id), [3]);
+  const brutalArmor = plan.flatMap(row => row.quests).find(quest => quest.id === 1838);
+  assert.deepEqual(brutalArmor.eligibleMembers.map(member => member.id), [2]);
+});
+
+test("character progress filters both Armory lists as well as the indexed dungeon quests", () => {
+  const character = { id: 1, name: "Eusebius", slug: "eusebius", className: "Priest", race: "Undead" };
+  const quests = [
+    { id: 1198, name: "In Search of Thaelrid" },
+    { id: 6561, name: "Horde Blackfathom Villainy" },
+    { id: 1740, name: "Wrong class quest" },
+    { id: 91858, name: "Diplomatic Incident" },
+    { id: 999999, name: "Unknown quest" }
+  ];
+  const log = { available: true, quests };
+  const location = globalThis.location;
+  globalThis.location = { search: "?dungeon=blackfathom-deeps" };
+  try {
+    const { result, completed } = planningPage("character", { progress: { active: log, completed: log } }, character);
+    assert.doesNotMatch(result, /In Search of Thaelrid|Wrong class quest|Diplomatic Incident|Unknown quest|Orb of Soran/);
+    assert.match(result, /Horde Blackfathom Villainy/);
+    assert.deepEqual(completed.map(quest => quest.id), [6561]);
+  } finally {
+    if (location === undefined) delete globalThis.location;
+    else globalThis.location = location;
+  }
 });

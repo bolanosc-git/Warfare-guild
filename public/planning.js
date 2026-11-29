@@ -1,6 +1,7 @@
 import { dungeons, unlocks } from "./progress-catalog.js";
 import { esc, intro, validUrl, sortCompare, sortData, sortSelect } from "./ui.js";
-import { dungeonQuestById, dungeonQuestSeries, questAvailableForClass } from "./dungeon-quests.js";
+import { dungeonQuestById, dungeonQuestSeries } from "./dungeon-quests.js";
+import { questAvailableToCharacter } from "./quest-eligibility.js";
 import { queueMutation } from "./offline.js";
 
 const timeFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -114,11 +115,11 @@ function characterDungeonQuestSection(character, progress, selectedDungeonId) {
   ].map(Number));
   const selectedGuide = dungeonQuestById.get(selectedDungeonId);
   const selected = Boolean(selectedGuide?.quests.some(quest =>
-    questAvailableForClass(quest.id, character.className)));
+    questAvailableToCharacter(quest.id, character)));
   const rows = dungeons.map(dungeon => {
     const guide = dungeonQuestById.get(dungeon.id);
     if (!guide?.quests?.length) return "";
-    const quests = guide.quests.filter(quest => questAvailableForClass(quest.id, character.className));
+    const quests = guide.quests.filter(quest => questAvailableToCharacter(quest.id, character));
     if (!quests.length) return "";
     const count = completedAvailable ? quests.filter(quest => completedIds.has(quest.id)).length : null;
     const summary = count === null
@@ -168,7 +169,7 @@ function availableQuests(progress) {
     : empty("The Armory has no completed quest history available.");
   const activeSection = collapsibleSection("Active quests", synced, `<div data-sort-list="active-quests">${list}</div>`, true,
     active?.quests?.length ? `<div class="planner-section-tools">${sortSelect("active-quests", questOrder, "active quests")}</div>` : "");
-  const completedSection = collapsibleSection("Completed quests", completed?.available ? `${completed.quests.length} recorded by the Armory` : "", done);
+  const completedSection = collapsibleSection("Completed quests", completed?.available ? `${completed.quests.length} eligible quests recorded by the Armory` : "", done);
   return `<div class="quest-grid">${activeSection}${completedSection}</div>`;
 }
 
@@ -247,7 +248,7 @@ function dungeonPriority(dungeon, data, activeQuests) {
   const inRangeMembers = characters.filter(character => character.level >= minLevel && character.level <= maxLevel);
   const highestLevel = Math.max(0, ...characters.map(character => character.level ?? 0));
   const activeMembers = quest => (activeQuests.get(quest.id) ?? [])
-    .filter(character => questAvailableForClass(quest.id, character.className));
+    .filter(character => questAvailableToCharacter(quest.id, character));
   const active = (guide?.quests ?? []).reduce((sum, quest) => sum + activeMembers(quest).length, 0);
   const shared = (guide?.quests ?? []).filter(quest => activeMembers(quest).length > 1).length;
   return { dungeon, guide, active, shared, inRange: inRangeMembers.length, inRangeMembers, minLevel, levelDistance: Math.abs(highestLevel - maxLevel) };
@@ -258,11 +259,11 @@ export function buildDungeonPlan(data) {
   const activeQuests = new Map();
   const completedQuests = new Map();
   for (const character of characters) {
-    for (const id of character.activeQuestIds ?? []) {
+    for (const id of new Set((character.activeQuestIds ?? []).map(Number))) {
       if (!activeQuests.has(id)) activeQuests.set(id, []);
       activeQuests.get(id).push(character);
     }
-    for (const id of character.completedQuestIds ?? []) {
+    for (const id of (character.completedQuestIds ?? []).map(Number)) {
       if (!completedQuests.has(id)) completedQuests.set(id, new Set());
       completedQuests.get(id).add(character.id);
     }
@@ -272,16 +273,16 @@ export function buildDungeonPlan(data) {
   return ranked.map(row => ({
     ...row,
     quests: (row.guide?.quests ?? [])
-      .filter(quest => characters.some(character => questAvailableForClass(quest.id, character.className)))
+      .filter(quest => characters.some(character => questAvailableToCharacter(quest.id, character)))
       .map(quest => {
-        const eligibleMembers = characters.filter(character => questAvailableForClass(quest.id, character.className));
+        const eligibleMembers = characters.filter(character => questAvailableToCharacter(quest.id, character));
         const checkedMembers = eligibleMembers.filter(character => character.completedAvailable);
         const completedMembers = eligibleMembers.filter(character =>
           character.completedAvailable && completedQuests.get(quest.id)?.has(character.id));
         return {
           ...quest,
           eligibleMembers,
-          active: (activeQuests.get(quest.id) ?? []).filter(character => questAvailableForClass(quest.id, character.className)),
+          active: (activeQuests.get(quest.id) ?? []).filter(character => questAvailableToCharacter(quest.id, character)),
           completedMembers,
           incompleteMembers: checkedMembers.filter(character => !completedQuests.get(quest.id)?.has(character.id)),
           unknownMembers: eligibleMembers.filter(character => !character.completedAvailable),
@@ -297,14 +298,13 @@ function matrixHeader(label, key, direction, attributes = "") {
     data-sort-column="dungeon-matrix" data-sort-key="${key}" data-sort-direction="${direction}">${esc(label)}<span class="sort-indicator" aria-hidden="true"></span></button></th>`;
 }
 
-function dungeonMatrix(characters, plan) {
+function dungeonMatrix(characters) {
   const title = "Dungeon quest completion matrix";
   if (!characters.length) return collapsibleSection(title, "", empty("No characters on the roster."));
 
-  const planById = new Map(plan.map(row => [row.dungeon.id, row]));
   const columns = dungeons.map(dungeon => ({
     ...dungeon,
-    questIds: [...new Set(planById.get(dungeon.id).quests.map(quest => quest.id))]
+    questIds: [...new Set((dungeonQuestById.get(dungeon.id)?.quests ?? []).map(quest => quest.id))]
   }));
   const headings = columns.map(({ id, name }) =>
     matrixHeader(name, id, "desc", `data-matrix-dungeon="${id}" data-dungeon-name="${esc(name.toLowerCase())}"`)).join("");
@@ -313,25 +313,25 @@ function dungeonMatrix(characters, plan) {
   const rows = characters.map(character => {
     const history = character.completedAvailable && Array.isArray(character.completedQuestIds)
       ? new Set(character.completedQuestIds.map(Number)) : null;
-    const eligibleQuestIds = allQuestIds.filter(questId => questAvailableForClass(questId, character.className));
+    const eligibleQuestIds = allQuestIds.filter(questId => questAvailableToCharacter(questId, character));
     const completion = history ? eligibleQuestIds.filter(questId => history.has(Number(questId))).length : -1;
     const sortKeys = { name: character.name, completion };
     const cells = columns.map(({ id, name, questIds }) => {
       const totalIndexed = questIds.length;
-      const availableQuestIds = questIds.filter(questId => questAvailableForClass(questId, character.className));
+      const availableQuestIds = questIds.filter(questId => questAvailableToCharacter(questId, character));
       const total = availableQuestIds.length;
       const notApplicable = totalIndexed > 0 && total === 0;
       const count = total && history ? availableQuestIds.filter(questId => history.has(Number(questId))).length : null;
       const status = notApplicable ? "not-applicable" : count === total ? "complete" : count === null ? "unknown" : "incomplete";
       const label = notApplicable
-        ? "No indexed quests available for " + (character.className || "this") + " class"
+        ? "No indexed quests available for this character"
         : !totalIndexed ? "No quests indexed" : count === null ? "No Armory completion history"
-        : count + " of " + total + " class-available indexed quests complete";
+        : count + " of " + total + " eligible indexed quests complete";
       const value = notApplicable ? "N/A" : !totalIndexed ? "No index" : count === null ? "No history"
         : (status === "complete" ? "✓" : "×") + " " + count + "/" + total;
       sortKeys[id] = count;
       const profileLabel = "Open " + character.name + "'s " + name + " quest details" +
-        (notApplicable ? " (no quests indexed for this class)" : count === null ? " (completion history unavailable)" :
+        (notApplicable ? " (no quests indexed for this character)" : count === null ? " (completion history unavailable)" :
           ", " + count + " of " + total + " quests complete");
       const href = "/character/" + encodeURIComponent(character.slug ?? character.id ?? "") +
         "/progress?dungeon=" + encodeURIComponent(id);
@@ -353,7 +353,7 @@ function dungeonMatrix(characters, plan) {
       <li class="matrix-complete"><span aria-hidden="true">✓</span> All complete</li>
       <li class="matrix-incomplete"><span aria-hidden="true">×</span> Incomplete</li>
       <li class="matrix-unknown"><span aria-hidden="true">—</span> No history or quest index</li>
-      <li class="matrix-not-applicable"><span aria-hidden="true">N/A</span> No quests for this class</li>
+      <li class="matrix-not-applicable"><span aria-hidden="true">N/A</span> No eligible quests</li>
     </ul>
   </div>`;
   const body = `<div class="matrix-scroll" data-matrix-scroll role="region" tabindex="0" aria-label="Scrollable dungeon quest matrix">
@@ -364,7 +364,7 @@ function dungeonMatrix(characters, plan) {
     </table>
   </div>
   <p class="empty" data-matrix-empty role="status" hidden>No matching dungeons.</p>
-  <p class="panel-note">Counts use the Planner’s Horde and class-available quest index and the Armory’s completed quest history.</p>`;
+  <p class="panel-note">Counts use the Planner’s Horde quest index, filtered by class and race, and the Armory’s completed quest history.</p>`;
   return collapsibleSection(title, "Scroll to compare dungeons and select a column heading to sort.", body, true, tools);
 }
 
@@ -425,7 +425,7 @@ function characterQuestSection(characters, plan) {
     const activeIds = new Set((character.activeQuestIds ?? []).map(Number));
     const groups = character.activeAvailable ? plan.map(({ dungeon, quests }) => ({
       dungeon, quests: quests.filter(quest => activeIds.has(Number(quest.id)) &&
-        questAvailableForClass(quest.id, character.className))
+        questAvailableToCharacter(quest.id, character))
     })).filter(group => group.quests.length) : [];
     const count = new Set(groups.flatMap(group => group.quests.map(quest => quest.id))).size;
     const status = character.activeAvailable
@@ -445,13 +445,14 @@ function characterQuestSection(characters, plan) {
 
 function personalizedTaskResult(character, plan) {
   const completedIds = new Set((character.completedQuestIds ?? []).map(Number));
-  const activeIds = new Set((character.activeQuestIds ?? []).map(Number));
+  const activeIds = new Set((character.activeQuestIds ?? []).map(Number)
+    .filter(id => questAvailableToCharacter(id, character)));
   const hasCompletion = Boolean(character.completedAvailable);
   const hasActive = Boolean(character.activeAvailable);
   const level = character.level == null || character.level === "" ? null : Number.isFinite(Number(character.level)) ? Number(character.level) : null;
   const recommendations = plan.map((row, index) => {
     const quests = row.quests.filter(quest =>
-      questAvailableForClass(quest.id, character.className) &&
+      questAvailableToCharacter(quest.id, character) &&
       (!hasCompletion || !completedIds.has(Number(quest.id))));
     if (!quests.length) return null;
     const items = quests.map(quest => {
@@ -555,7 +556,7 @@ function dungeonPlanner(data) {
   const controls = `<div class="planner-filter"><label for="dungeon-search">Find a dungeon</label><input id="dungeon-search" type="search" placeholder="Search by dungeon name" data-dungeon-search autocomplete="off">${sortSelect("all-dungeons", dungeonSort, "all dungeons")}</div>`;
   return `<div class="dungeon-planner" data-planning>
     <p class="notice" role="status">${esc(introText)}</p>
-    ${dungeonMatrix(characters, plan)}
+    ${dungeonMatrix(characters)}
     ${personalizedTaskListSection(characters, plan)}
     ${characterQuestSection(characters, plan)}
     ${collapsibleSection("Recommended next runs", checked, `<div class="dungeon-index" data-sort-list="recommended-dungeons">${recommendedRuns}</div>`, true,
@@ -566,17 +567,27 @@ function dungeonPlanner(data) {
   </div>`;
 }
 
+function eligibleQuestHistory(progress, character) {
+  if (!progress || !character) return undefined;
+  const eligible = log => log && ({
+    ...log,
+    quests: (log.quests ?? []).filter(quest => questAvailableToCharacter(quest.id, character))
+  });
+  return { ...progress, active: eligible(progress.active), completed: eligible(progress.completed) };
+}
+
 export function planningPage(view, data, character, status) {
   const titles = { character: character?.name ?? "Character unavailable", planner: "Dungeon planner" };
   const subtitles = { character: character ? `Level ${character.level} · ${character.className}` : "This character is unavailable.", planner: "Choose the next dungeon using shared quests, character levels, and completion progress." };
   const entries = data.entries ?? [];
+  const progress = eligibleQuestHistory(data.progress, character);
   let body;
   if (view === "character") {
     const selectedDungeonId = new URLSearchParams(location.search).get("dungeon");
     body = character ? profileTabs(character, true) +
-      characterDungeonQuestSection(character, data.progress, selectedDungeonId) + availableQuests(data.progress) +
-      dungeonChecklist(character, entries, data.progress, data.writable, data.logs) +
-      unlockChecklist(character, entries, data.progress, data.writable) : "";
+      characterDungeonQuestSection(character, progress, selectedDungeonId) + availableQuests(progress) +
+      dungeonChecklist(character, entries, progress, data.writable, data.logs) +
+      unlockChecklist(character, entries, progress, data.writable) : "";
   } else if (view === "planner") {
     body = dungeonPlanner(data);
   }
@@ -588,7 +599,7 @@ export function planningPage(view, data, character, status) {
         ${status ? `<p class="notice" role="status">${esc(status)}</p>` : ""}${body}
         <dialog aria-labelledby="planner-dialog-title" data-planner-dialog></dialog>
         </div>`),
-    completed: data.progress?.completed?.quests ?? []
+    completed: progress?.completed?.quests ?? []
   };
 }
 
