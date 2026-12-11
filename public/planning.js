@@ -313,12 +313,20 @@ function dungeonMatrix(characters) {
   const rows = characters.map(character => {
     const history = character.completedAvailable && Array.isArray(character.completedQuestIds)
       ? new Set(character.completedQuestIds.map(Number)) : null;
-    const eligibleQuestIds = allQuestIds.filter(questId => questAvailableToCharacter(questId, character));
-    const completion = history ? eligibleQuestIds.filter(questId => history.has(Number(questId))).length : -1;
+    const eligibleQuestIds = new Set(allQuestIds.filter(questId => questAvailableToCharacter(questId, character)));
+    const eligibleTotal = eligibleQuestIds.size;
+    const completion = history ? [...eligibleQuestIds].filter(questId => history.has(questId)).length : null;
+    const totalLabel = completion === null
+      ? `${eligibleTotal} eligible quests. Armory completion history unavailable.`
+      : `${completion} of ${eligibleTotal} eligible dungeon quests complete.`;
+    const totalCell = `<td class="matrix-total" title="${esc(totalLabel)}">
+      <span aria-hidden="true">${completion ?? "—"}/${eligibleTotal}</span>
+      <span class="matrix-visually-hidden">${esc(totalLabel)}</span>
+    </td>`;
     const sortKeys = { name: character.name, completion };
     const cells = columns.map(({ id, name, questIds }) => {
       const totalIndexed = questIds.length;
-      const availableQuestIds = questIds.filter(questId => questAvailableToCharacter(questId, character));
+      const availableQuestIds = questIds.filter(questId => eligibleQuestIds.has(questId));
       const total = availableQuestIds.length;
       const notApplicable = totalIndexed > 0 && total === 0;
       const count = total && history ? availableQuestIds.filter(questId => history.has(Number(questId))).length : null;
@@ -342,7 +350,7 @@ function dungeonMatrix(characters) {
       return '<td class="matrix-' + status + '" data-matrix-dungeon="' + id + '" title="' + esc(label) + '">' +
         cellContent + '<span class="matrix-visually-hidden">' + esc(label) + '</span></td>';
     }).join("");
-    return `<tr ${sortData(sortKeys)}><th scope="row">${memberLink(character, true)}${character.level == null ? "" : `<small>Level ${esc(character.level)}</small>`}</th>${cells}</tr>`;
+    return `<tr ${sortData(sortKeys)}>${totalCell}<th class="matrix-character" scope="row">${memberLink(character, true)}${character.level == null ? "" : `<small>Level ${esc(character.level)}</small>`}</th>${cells}</tr>`;
   }).join("");
 
   const tools = `<div class="matrix-toolbar">
@@ -359,12 +367,12 @@ function dungeonMatrix(characters) {
   const body = `<div class="matrix-scroll" data-matrix-scroll role="region" tabindex="0" aria-label="Scrollable dungeon quest matrix">
     <table class="dungeon-matrix">
       <caption class="matrix-visually-hidden">Indexed dungeon quest completion by guild character</caption>
-      <thead><tr>${matrixHeader("Character", "name", "asc")}${headings}</tr></thead>
+      <thead><tr>${matrixHeader("Quests", "completion", "desc", 'class="matrix-total"')}${matrixHeader("Character", "name", "asc", 'class="matrix-character"')}${headings}</tr></thead>
       <tbody data-sort-list="dungeon-matrix" data-sort-default="completion:desc">${rows}</tbody>
     </table>
   </div>
   <p class="empty" data-matrix-empty role="status" hidden>No matching dungeons.</p>
-  <p class="panel-note">Counts use the Planner’s Horde quest index, filtered by class and race, and the Armory’s completed quest history.</p>`;
+  <p class="panel-note">Quests shows completed out of eligible across all indexed dungeons. Each quest counts once in this total.</p>`;
   return collapsibleSection(title, "Scroll to compare dungeons and select a column heading to sort.", body, true, tools);
 }
 
