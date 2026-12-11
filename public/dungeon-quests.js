@@ -1171,6 +1171,33 @@ const rawDungeonQuestCatalog = [
     ]
   },
   {
+    "dungeonId": "kroldok-stronghold",
+    "guideName": "Krol'dok Stronghold Overview Guide: Quests, Location, Strategy & Rewards - WoW Forever",
+    "guideUrl": "https://www.wowhead.com/forever/guide/kroldok-stronghold-dungeon-overview-location-rewards",
+    "quests": [
+      {
+        "id": 94975,
+        "name": "A Token of Vengeance"
+      },
+      {
+        "id": 94972,
+        "name": "Tome of Twilight"
+      },
+      {
+        "id": 94968,
+        "name": "Eye of Mugg"
+      },
+      {
+        "id": 94973,
+        "name": "Krol'dok Moulding"
+      },
+      {
+        "id": 94974,
+        "name": "Key Ingredients"
+      }
+    ]
+  },
+  {
     "dungeonId": "zulfarrak",
     "guideId": 35196,
     "guideName": "Zul'Farrak Dungeon Strategy Guide - WoW: Forever",
@@ -2504,6 +2531,7 @@ export const dungeonQuestSeries = [
   { id: "uldaman-power", name: "Power in Uldaman", steps: [{ id: 1953 }, { id: 1954, after: [1953] }, { id: 1955, after: [1954] }, { id: 1956, after: [1955] }] },
   { id: "wailing-glowing-shard", name: "The Glowing Shard", steps: [{ id: 6981 }, { id: 3369, after: [6981] }] },
   { id: "drowned-city-brinescale", name: "Enemies in the Water", steps: [{ id: 629 }, { id: 95748 }, { id: 95773, after: [629, 95748] }, { id: 95776, after: [95773] }] },
+  { id: "kroldok-compound-key", name: "Krol'dok Compound Key", steps: [{ id: 94973 }, { id: 94974, after: [94973] }] },
   { id: "zulfarrak-spider-god", name: "The Spider God", steps: [{ id: 2933 }, { id: 2934, after: [2933] }, { id: 2935, after: [2934] }, { id: 2936, after: [2935] }] },
   { id: "mosharu-tablets", name: "The Prophecy of Mosh'aru", steps: [{ id: 3520 }, { id: 3527, after: [3520] }, { id: 4787, after: [3527] }, { id: 3528, after: [4787] }, { id: 5065, after: [3528] }, { id: 4788, after: [5065] }] },
   { id: "rfd-scourge", name: "Scourge of the Downs", steps: [{ id: 3523 }, { id: 3525, after: [3523] }] },
