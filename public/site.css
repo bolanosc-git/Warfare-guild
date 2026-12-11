@@ -630,6 +630,8 @@ select {
 .matrix-not-applicable { background: #302d31; color: var(--muted); }
 
 .matrix-scroll {
+  --matrix-total-width: 4.75rem;
+  --matrix-character-width: clamp(8rem, 30vw, 13rem);
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -638,7 +640,7 @@ select {
   overscroll-behavior-x: contain;
   max-block-size: min(62vh, 34rem);
   border-block-start: 1px solid var(--rule);
-  scroll-padding-inline-start: clamp(8rem, 30vw, 13rem);
+  scroll-padding-inline-start: calc(var(--matrix-total-width) + var(--matrix-character-width));
   scroll-padding-block-start: 4rem;
 }
 
@@ -662,17 +664,27 @@ select {
 
 .dungeon-matrix .sort-column { width: 100%; justify-content: space-between; min-height: 44px; line-height: 1.25; }
 .dungeon-matrix .sort-column:focus-visible { outline-offset: 0; }
-.dungeon-matrix th:first-child {
+.dungeon-matrix .matrix-total, .dungeon-matrix .matrix-character {
   position: sticky;
+}
+
+.dungeon-matrix .matrix-total {
   inset-inline-start: 0;
-  min-inline-size: clamp(8rem, 30vw, 13rem);
-  max-inline-size: clamp(8rem, 30vw, 13rem);
+  inline-size: var(--matrix-total-width);
+  min-inline-size: var(--matrix-total-width);
+  max-inline-size: var(--matrix-total-width);
+}
+
+.dungeon-matrix .matrix-character {
+  inset-inline-start: var(--matrix-total-width);
+  min-inline-size: var(--matrix-character-width);
+  max-inline-size: var(--matrix-character-width);
   text-align: start;
   overflow-wrap: anywhere;
 }
 
-.dungeon-matrix thead th:first-child { z-index: 3; }
-.dungeon-matrix tbody th { z-index: 1; background: var(--paper); }
+.dungeon-matrix thead :is(.matrix-total, .matrix-character) { z-index: 3; }
+.dungeon-matrix tbody :is(.matrix-total, .matrix-character) { z-index: 1; background: var(--paper); }
 .dungeon-matrix tbody th small { display: block; color: var(--muted); font-size: .8125rem; font-weight: 400; }
 .dungeon-matrix td { text-align: center; font-size: .875rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .matrix-cell-link {
