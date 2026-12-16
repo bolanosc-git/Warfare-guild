@@ -2,6 +2,7 @@ import { dungeons, unlocks } from "./progress-catalog.js";
 import { esc, intro, validUrl, sortCompare, sortData, sortSelect } from "./ui.js";
 import { dungeonQuestById, dungeonQuestSeries } from "./dungeon-quests.js";
 import { questAvailableToCharacter } from "./quest-eligibility.js";
+import { buildQuestFlows } from "./quest-flow.js";
 import { queueMutation } from "./offline.js";
 
 const timeFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -125,14 +126,31 @@ function characterDungeonQuestSection(character, progress, selectedDungeonId) {
     const summary = count === null
       ? quests.length + ' indexed quests · completion history unavailable'
       : count + '/' + quests.length + ' quests complete · ' + (quests.length - count) + ' missing';
-    const grouped = renderQuestGroups(quests, "character-quest-steps", quest => {
+    const { series, standalone } = buildQuestFlows(quests, character);
+    const renderStep = quest => {
       const complete = completedIds.has(quest.id);
       const active = activeIds.has(quest.id);
-      const status = complete ? "Completed" : active ? "Active · not complete" : completedAvailable ? "Missing" : "Unverified";
-      const statusClass = complete ? "status-cleared" : active ? "status-partial" : "";
-      return '<li><span class="status-tag ' + statusClass + '">' + status + '</span>' +
-        wowheadQuest(quest) + '</li>';
-    });
+      const later = completedAvailable && quest.after?.some(before => !completedIds.has(before.id));
+      const status = complete ? "Completed" : active ? "Active" : later ? "Later in series" :
+        completedAvailable ? "Missing" : "Unverified";
+      const statusClass = complete ? "status-cleared" : active ? "status-partial" : later ? "status-series-wait" : "";
+      const context = quest.context ? `<span class="quest-step-context">${esc(quest.context)}</span>` : "";
+      const sequence = quest.after?.length
+        ? `<small>After ${quest.after.map(wowheadQuest).join(" and ")}</small>`
+        : "";
+      return `<li><span class="status-tag ${statusClass}">${status}</span>${wowheadQuest(quest)}${context}${sequence}</li>`;
+    };
+    const chains = series.map(({ quest, steps }) => {
+      const name = questSeriesFor(quest.id)?.name ?? quest.name;
+      return `<section class="task-series-group">
+        <h4>${esc(name)}</h4>
+        <ol class="character-quest-steps quest-flow-steps" role="list">${steps.map(renderStep).join("")}</ol>
+      </section>`;
+    }).join("");
+    const otherQuests = standalone.length ? `<section class="task-series-group">
+      <h4>Other quests</h4>
+      <ul class="character-quest-steps">${standalone.map(renderStep).join("")}</ul>
+    </section>` : "";
     const isSelected = dungeon.id === selectedDungeonId;
     return '<details class="planner-details character-dungeon-quest"' +
       (isSelected ? ' id="selected-dungeon-quest" data-selected-dungeon-quest open' : '') +
@@ -144,12 +162,12 @@ function characterDungeonQuestSection(character, progress, selectedDungeonId) {
           : 'Missing quests are not in completion history; the active quest snapshot is unavailable.') + '</p>'
         : '<p class="character-quest-note">Completion history is unavailable, so missing quest status cannot be confirmed.' +
           (activeAvailable ? ' Active quests are still identified from the current log.' : '') + '</p>') +
-      grouped + '</details>';
+      chains + otherQuests + '</details>';
   }).join("");
   const inner = rows || empty("No Horde dungeon quests are indexed.");
   return collapsibleSection(
     "Dungeon quest breakdown",
-    "Horde dungeon quest completion and any quests still missing from the character’s history.",
+    "Follow each quest series in order. Prerequisites and follow-ups outside the dungeon checklist are shown alongside the quests that count.",
     inner,
     selected
   );

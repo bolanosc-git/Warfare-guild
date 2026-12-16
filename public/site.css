@@ -701,7 +701,7 @@ select {
 
 .task-series-group + .task-series-group { margin-top: 13px; }
 .task-series-group h4 { margin: 0 0 6px; color: var(--accent); font: 700 1rem/1.25 var(--display); }
-.task-series-group ul { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.task-series-group :is(ul, ol) { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .task-series-group li {
   display: flex;
   min-width: 0;
@@ -721,6 +721,17 @@ select {
 .character-dungeon-quest > summary > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .character-quest-note { margin: 0 0 10px; color: var(--muted); font-size: .875rem; }
 .character-quest-steps li > a { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.quest-flow-steps { counter-reset: quest-step; }
+.quest-flow-steps li::before {
+  counter-increment: quest-step;
+  content: counter(quest-step);
+  min-inline-size: 1.5rem;
+  color: var(--accent);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.quest-step-context { color: var(--muted); font-size: .875rem; }
+.quest-flow-steps li > small { padding-inline-start: 1.75rem; overflow-wrap: anywhere; }
 .character-dungeon-quest[data-selected-dungeon-quest] { scroll-margin-block-start: 1rem; }
 
 .matrix-visually-hidden {

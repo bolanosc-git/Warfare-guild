@@ -70,3 +70,27 @@ test("character progress filters both Armory lists as well as the indexed dungeo
     else globalThis.location = location;
   }
 });
+
+test("character breakdown shows the full dungeon quest flow and updates prerequisite status", () => {
+  const character = { id: 1, slug: "grum", name: "Grum", level: 45, className: "Shaman", race: "Orc" };
+  const active = { available: true, quests: [] };
+  const completed = { available: true, quests: [] };
+  const location = globalThis.location;
+  globalThis.location = { search: "?dungeon=zulfarrak" };
+  try {
+    const renderDungeon = () => planningPage("character", { progress: { active, completed } }, character)
+      .result.match(/data-selected-dungeon-quest open>[\s\S]*?<\/details>/)?.[0] ?? "";
+    const chain = html => html.match(/<h4>Scarab Shells<\/h4>[\s\S]*?<\/ol>/)?.[0] ?? "";
+    const before = renderDungeon();
+    assert.match(chain(before), /quest=2864\b[\s\S]+Later in series[\s\S]+quest=2865\b[\s\S]+After [\s\S]+quest=2864\b/);
+    assert.match(before, /quest=2933\b[\s\S]+quest=2934\b[\s\S]+quest=2935\b[\s\S]+quest=2936\b[\s\S]+quest=2937\b/);
+
+    completed.quests = [{ id: 2864, name: "Tran'rek" }, { id: 2934, name: "Undamaged Venom Sac" }];
+    const after = renderDungeon();
+    assert.match(chain(after), /Completed<\/span><a [^>]*quest=2864\b[\s\S]+Missing<\/span><a [^>]*quest=2865\b/);
+    assert.match(after, /1\/\d+ quests complete/);
+  } finally {
+    if (location === undefined) delete globalThis.location;
+    else globalThis.location = location;
+  }
+});
