@@ -34,7 +34,7 @@ const questOrder = [
 
 export function profileTabs(character, progress) {
   const url = `/character/${encodeURIComponent(character.slug)}`;
-  return `<nav class="profile-tabs" aria-label="Character sections"><a class="button" href="${url}" data-nav ${!progress ? 'aria-current="page"' : ""}>Gear &amp; build</a><a class="button" href="${url}/progress" data-nav ${progress ? 'aria-current="page"' : ""}>Progress</a></nav>`;
+  return `<nav class="profile-tabs" aria-label="Character sections"><a class="button" href="${url}" data-nav ${!progress ? 'aria-current="page"' : ""}>Gear &amp; build</a><a class="button" href="${url}/progress" data-nav ${progress ? 'aria-current="page"' : ""}>Progress</a><a class="button" href="/leveling?character=${encodeURIComponent(character.slug)}" data-nav>Leveling guide</a></nav>`;
 }
 
 function listRow(title, detail, control = "", badge = "", sort = null) {
