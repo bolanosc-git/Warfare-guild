@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Warfare Guild Field Guide",
   "short_name": "Warfare",
-  "description": "Offline roster, dungeon planner, and progress guide for Warfare.",
+  "description": "Offline roster, dungeon planner, leveling guide, and progress tracker for Warfare.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

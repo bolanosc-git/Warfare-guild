@@ -452,6 +452,7 @@ select {
 
 .profile-tabs {
   display: flex;
+  flex-wrap: wrap;
   width: max-content;
   max-width: 100%;
   margin-bottom: 16px;
@@ -904,4 +905,68 @@ dialog .form-status:empty { display: none; }
   .roster-label { letter-spacing: .025em; }
   .sort-column { gap: 2px; }
   .sort-indicator::after { font-size: .72rem; }
+}
+
+/* Leveling guide */
+.leveling-page { display: grid; gap: 18px; }
+.leveling-controls {
+  display: flex; flex-wrap: wrap; gap: 12px;
+  padding: 14px 18px; background: var(--paper); border: 1px solid var(--rule);
+}
+.leveling-controls label { display: grid; gap: 5px; flex: 1 1 145px; min-width: 0; color: var(--muted); font-size: .875rem; font-weight: 650; }
+.leveling-controls label:first-child { flex: 2 1 260px; }
+.leveling-controls label[hidden] { display: none; }
+.leveling-controls select { min-height: 44px; }
+.leveling-zone-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; padding: 16px 18px; }
+.leveling-zone {
+  display: flex; flex-direction: column; min-width: 0; gap: 10px;
+  padding: 16px; border: 1px solid var(--rule); background: var(--canvas);
+}
+.leveling-zone:first-child { border-color: #9a8057; background: linear-gradient(130deg, #352b25, var(--canvas) 75%); }
+.leveling-zone-label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; color: var(--muted); font-size: .78rem; font-weight: 650; }
+.leveling-zone:first-child .leveling-zone-label span { color: #c1dfab; }
+.leveling-zone-label small { font-size: inherit; font-variant-numeric: tabular-nums; }
+.leveling-zone h3 { font: 700 clamp(1.75rem, 3vw, 2.3rem)/1.02 var(--display); text-transform: uppercase; overflow-wrap: anywhere; }
+.leveling-zone h3 + p { margin-top: -6px; }
+.leveling-zone dl { margin: 0; border-block: 1px solid var(--rule); padding: 9px 0; }
+.leveling-zone dt { color: var(--muted); font-size: .78rem; }
+.leveling-zone dd { margin: 2px 0 0; font-weight: 650; font-size: .925rem; }
+.leveling-zone > p:not(.subtle) { font-size: .9rem; }
+.leveling-zone > a { margin-top: auto; padding-top: 5px; width: fit-content; font-size: .875rem; }
+.leveling-plan-footer {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px;
+  padding: 14px 18px; border-top: 1px solid var(--rule); background: var(--paper-deep);
+}
+.leveling-plan-footer > p { flex: 2 1 300px; font-size: .9rem; }
+.leveling-next { display: grid; flex: 1 1 170px; }
+.leveling-next .subtle { margin-top: 0; font-size: .78rem; }
+.leveling-next strong { color: var(--accent); font-size: 1.06rem; }
+.leveling-related { padding: 15px 18px 18px; border-top: 1px solid var(--rule); }
+.leveling-related h3 { font-size: 1rem; }
+.leveling-dungeons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.leveling-dungeon { display: inline-flex; align-items: baseline; gap: 8px; padding: 8px 12px; background: var(--canvas); border: 1px solid var(--rule); color: var(--ink); font-weight: 650; font-size: .875rem; }
+.leveling-dungeon:hover { border-color: var(--accent); color: var(--accent); }
+.leveling-dungeon small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.leveling-method { margin: -5px 0 0; }
+.leveling-table-scroll { overflow-x: auto; }
+.leveling-table { width: 100%; border-collapse: collapse; text-align: left; }
+.leveling-table th, .leveling-table td { padding: 11px 14px; border-bottom: 1px solid var(--rule-light); vertical-align: middle; }
+.leveling-table thead th { background: var(--paper-deep); color: var(--muted); font-size: .82rem; }
+.leveling-table tbody th { min-width: 135px; }
+.leveling-table tbody td:nth-child(3) { min-width: 150px; }
+.leveling-table tbody td:nth-child(4) { min-width: 120px; }
+.leveling-table tbody tr:last-child > * { border-bottom: 0; }
+.leveling-table tbody tr:hover, .leveling-table .leveling-selected { background: #342a26; }
+.leveling-table .leveling-selected th { box-shadow: inset 2px 0 var(--accent); }
+.leveling-table small { display: block; margin-top: 3px; color: var(--muted); font-weight: 400; font-size: .78rem; }
+.leveling-route { list-style: none; margin: 0; padding: 0; }
+.leveling-route li { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 10px; padding: 9px 18px; border-top: 1px solid var(--rule-light); font-size: .875rem; }
+.leveling-route li span { color: var(--accent); font-variant-numeric: tabular-nums; }
+.leveling-sources { line-height: 1.8; }
+@media (max-width: 720px) {
+  .leveling-page { gap: 14px; }
+  .leveling-controls, .leveling-zone-grid, .leveling-plan-footer, .leveling-related { padding-inline: 12px; }
+  .leveling-zone-grid { grid-template-columns: 1fr; }
+  .leveling-table th, .leveling-table td { padding: 10px 9px; }
+  .leveling-route li { padding-inline: 12px; }
 }

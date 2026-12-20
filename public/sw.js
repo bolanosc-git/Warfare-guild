@@ -1,7 +1,7 @@
-const cacheName = "warfare-field-guide-v19";
+const cacheName = "warfare-field-guide-v20";
 const shell = [
   "/", "/index.html", "/site.css", "/app.js", "/planning.js", "/progress-catalog.js",
-  "/dungeon-quests.js", "/quest-eligibility.js", "/quest-eligibility-data.js", "/quest-flow.js", "/quest-flow-data.js",
+  "/leveling.js", "/leveling-data.js", "/dungeon-quests.js", "/quest-eligibility.js", "/quest-eligibility-data.js", "/quest-flow.js", "/quest-flow-data.js",
   "/sim-reports.js", "/offline.js", "/ui.js", "/demo.js",
   "/manifest.webmanifest", "/assets/mark.svg", "/assets/stronghold.webp", "/assets/field-atlas.webp",
   "/assets/fonts/dm-sans.woff2", "/assets/fonts/barlow-condensed-bold.woff2"
