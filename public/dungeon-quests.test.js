@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dungeonQuestCatalog, dungeonQuestById, eligibleDungeonQuests, questIdSet, countsForDungeon } from "./dungeon-quests.js";
 import { questAvailableToCharacter, questAvailableToHorde } from "./quest-eligibility.js";
-import { buildQuestFlows, nextQuestPrerequisites, requiredQuestSteps } from "./quest-flow.js";
-import { characterDungeonMatrix, buildDungeonPlan, planningPage } from "./planning.js";
+import { buildQuestFlows, nextQuestPrerequisites, requiredQuestSteps, dungeonReadiness, dungeonPreparation } from "./quest-flow.js";
+import { characterDungeonMatrix, buildDungeonPlan, planningPage, personalizedDungeonRecommendation } from "./planning.js";
 import { dungeons } from "./progress-catalog.js";
 
 const member = (extra = {}) => ({
@@ -79,15 +79,17 @@ test("Sunken Temple retains the documented class quests one per eligible charact
   assert.ok(!ids(eligibleDungeonQuests(guide("sunken-temple"),member({className:"Paladin",race:"Undead"}))).some(i => finalIds.includes(i) || i===8418));
 });
 
-test("Sunken Temple: outdoor prerequisites and other-dungeon steps stay in order and never inflate the objective count", () => {
+test("Sunken Temple: genuine outdoor and other-dungeon prerequisites count, unrelated outdoor quests do not", () => {
   const character = member({completedQuestIds:[3520,3527,4787,1424,7850,7849,1445]});
   const cell = row(character,"sunken-temple");
-  assert.equal(cell.count,0);
+  assert.equal(cell.count,3);
+  assert.ok([3520,3527,4787].every(id => ids(cell.prerequisites).includes(id)));
+  assert.ok([1424,7850,7849,1445].every(id => !ids(cell.eligible).includes(id)));
   const chain = flow("sunken-temple",character,3528);
   const sequence = [3520,3527,4787,3528];
   assert.deepEqual(ids(chain).filter(id => sequence.includes(id)),sequence);
   assert.deepEqual(ids(chain.filter(countsForDungeon)),[3528]);
-  assert.equal(row({...character,completedQuestIds:[...character.completedQuestIds,3528]},"sunken-temple").count,1);
+  assert.equal(row({...character,completedQuestIds:[...character.completedQuestIds,3528]},"sunken-temple").count,4);
 });
 
 test("Shaper's Terrace and low-level matrices show level-locked, never false green or No Index", () => {
@@ -121,12 +123,13 @@ test("matrix deduplicates shared quests across wings and recognizes either Darkr
   assert.equal(questAvailableToCharacter(95042,member({race:"Orc",className:"Paladin"})),false);
 });
 
-test("repeatables and outdoor delivery quests remain visible without affecting readiness or recommendations", () => {
+test("optional repeatables and unrelated outdoor quests do not count; genuine preparation does", () => {
   const character = member({completedQuestIds:[96246,97327,92067,86746,92346,92422],activeQuestIds:[96246,97327,92067]});
   const plan = buildDungeonPlan({characters:[character]});
   const blackmaw = plan.find(r => r.dungeon.id==="blackmaw-hold");
   assert.equal(blackmaw.active,0);
-  assert.equal(row(character,"blackmaw-hold").count,0);
+  assert.equal(row(character,"blackmaw-hold").count,1);
+  assert.ok(ids(blackmaw.prerequisiteQuests).includes(92346));
   assert.ok([96246,97327,92067].every(id => ids(blackmaw.relatedQuests).includes(id)));
   assert.ok(!ids(blackmaw.quests).includes(92422));
   // One-time, instance-required quest item starters do count, but their handoffs do not.
@@ -169,7 +172,75 @@ test("rendered planner provides locked, optional and complete cells with navigab
   assert.match(result,/matrix-complete" data-matrix-dungeon="shapers-terrace"/);
   assert.match(result,/matrix-not-applicable" data-matrix-dungeon="scarlet-graveyard"/);
   assert.match(result,/progress\?dungeon=scarlet-graveyard/);
-  assert.match(result,/Prerequisites, follow-ups & optional quests/);
+  assert.match(result,/Required prerequisites<\/strong>/);
+  assert.match(result,/Other quest-chain steps & optional quests/);
   assert.match(result,/Shared quests count once/);
   assert.doesNotMatch(result,/No index<\/span>/);
+});
+
+test("matrix includes all transitive prerequisites, deduped and class-specific, without counting optional or high-level chains", () => {
+  const warrior = member({level:50});
+  const cell = row(warrior,"sunken-temple");
+  assert.ok(ids(cell.prerequisites).includes(3520));
+  assert.ok(ids(cell.prerequisites).includes(3527));
+  assert.ok(ids(cell.prerequisites).includes(4787));
+  assert.ok(ids(cell.objectives).includes(8425));
+  const priest = member({level:50,className:"Priest",race:"Undead"});
+  assert.ok(ids(row(priest,"sunken-temple").objectives).includes(8257));
+  assert.ok(!ids(row(priest,"sunken-temple").eligible).includes(8425));
+  assert.ok(!ids(row({...priest,level:49},"sunken-temple").eligible).includes(8257));
+  const seen = new Set(characterDungeonMatrix(warrior).cells.flatMap(cell => ids(cell.eligible)));
+  assert.equal(characterDungeonMatrix(warrior).total,seen.size);
+  for (const g of dungeonQuestCatalog) {
+    const r = dungeonReadiness(g,warrior);
+    assert.equal(new Set(ids(r.steps)).size,r.steps.length);
+    assert.ok(r.steps.every(q => questAvailableToCharacter(q.id,warrior)));
+    const order = ids(r.steps);
+    for (const q of r.steps) {
+      assert.ok(requiredQuestSteps(q.id,warrior).every(p => order.indexOf(p.id) >= 0 && order.indexOf(p.id) < order.indexOf(q.id)),g.dungeonId + ":" + q.id);
+    }
+    const displayed = buildQuestFlows(g.entries,warrior);
+    const displayIds = ids([...displayed.standalone,...displayed.series.flatMap(series => series.steps)]);
+    assert.ok(order.every(id => displayIds.includes(id)), g.dungeonId);
+  }
+});
+
+test("Zul'Farrak task plan shows Tran'rek first, all Spider God prerequisites in order, and excludes follow-ups", () => {
+  const character = member({level:45});
+  const prep = dungeonPreparation(guide("zulfarrak"),character);
+  const step = id => prep.steps.find(s => s.quest.id === id);
+  assert.deepEqual(ids(prep.steps.map(s => s.quest)).filter(id => [2933,2934,2935,2936].includes(id)),[2933,2934,2935,2936]);
+  assert.equal(step(2864).action,"Pick up");
+  assert.equal(step(2865).action,"After prerequisite");
+  assert.deepEqual(ids(step(2865).before),[2864]);
+  assert.equal(step(2864).objective,false);
+  assert.equal(step(2933).blocked,false);
+  assert.equal(step(2935).blocked,true);
+  assert.equal(step(2937),undefined);
+  assert.equal(step(4787),undefined);
+  const withTranrek = dungeonPreparation(guide("zulfarrak"),{...character,completedQuestIds:[2864]});
+  assert.equal(withTranrek.steps.find(s => s.quest.id===2865).action,"Pick up");
+  const withActive = dungeonPreparation(guide("zulfarrak"),{...character,activeQuestIds:[2865]});
+  assert.equal(withActive.steps.find(s => s.quest.id===2865).action,"Continue");
+  assert.ok(!withActive.steps.some(s => s.quest.id===2864));
+  const withComplete = dungeonPreparation(guide("zulfarrak"),{...character,completedQuestIds:[2865]});
+  assert.ok(!withComplete.steps.some(s => [2864,2865].includes(s.quest.id)));
+  const unknown = dungeonPreparation(guide("zulfarrak"),{...character,completedAvailable:false});
+  assert.equal(unknown.steps.find(s => s.quest.id===2864).action,"Check status");
+  assert.equal(unknown.steps.find(s => s.quest.id===2865).action,"Check status");
+  assert.equal(row(character,"zulfarrak").total,13);
+});
+
+test("personalized next dungeon prefers level-appropriate options and shows counted preparation", () => {
+  const character = member({level:45,activeQuestIds:[2865]});
+  const plan = buildDungeonPlan({characters:[character]});
+  const choice = personalizedDungeonRecommendation(character,plan);
+  assert.equal(choice.row.dungeon.id,"zulfarrak");
+  assert.ok(choice.inRange);
+  const result = planningPage("planner",{characters:[character]}).result;
+  assert.match(result,/Recommended next dungeon: Zul&#39;Farrak/);
+  assert.match(result,/Complete these prerequisites next/);
+  assert.match(result,/Then follow the remaining quest chain in order/);
+  assert.match(result,/data-task-quest-id="2933"[^>]*>[\s\S]*?Required prerequisite · counted in matrix/);
+  assert.match(result,/8 objectives \+ 5 prerequisites/);
 });
