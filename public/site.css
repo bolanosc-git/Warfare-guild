@@ -629,6 +629,7 @@ select {
 .matrix-incomplete { background: #49272b; color: #ffc6be; }
 .matrix-unknown { background: #27262b; color: var(--muted); }
 .matrix-not-applicable { background: #302d31; color: var(--muted); }
+.matrix-level-locked { background: #352e41; color: #ddd0f1; }
 
 .matrix-scroll {
   --matrix-total-width: 4.75rem;

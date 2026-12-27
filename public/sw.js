@@ -1,4 +1,4 @@
-const cacheName = "warfare-field-guide-v20";
+const cacheName = "warfare-field-guide-v21";
 const shell = [
   "/", "/index.html", "/site.css", "/app.js", "/planning.js", "/progress-catalog.js",
   "/leveling.js", "/leveling-data.js", "/dungeon-quests.js", "/quest-eligibility.js", "/quest-eligibility-data.js", "/quest-flow.js", "/quest-flow-data.js",

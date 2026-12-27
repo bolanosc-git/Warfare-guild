@@ -1,8 +1,11 @@
 import { dungeons, unlocks } from "./progress-catalog.js";
 import { esc, intro, validUrl, sortCompare, sortData, sortSelect } from "./ui.js";
-import { dungeonQuestById, dungeonQuestSeries } from "./dungeon-quests.js";
+import {
+  dungeonQuestById, eligibleDungeonQuests, questEligibleNow, questIdSet,
+  meetsQuestLevel, countsForDungeon, questKindLabels
+} from "./dungeon-quests.js";
 import { questAvailableToCharacter } from "./quest-eligibility.js";
-import { buildQuestFlows } from "./quest-flow.js";
+import { buildQuestFlows, nextQuestPrerequisites, requiredQuestSteps } from "./quest-flow.js";
 import { queueMutation } from "./offline.js";
 
 const timeFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -45,129 +48,81 @@ function questList(quests) {
   return quests.map(quest => listRow(esc(quest.name), `Quest #${quest.id}`, "", "", { name: quest.name, id: quest.id })).join("");
 }
 
-function questSeriesFor(questId) {
-  const id = Number(questId);
-  return dungeonQuestSeries.find(series => series.steps.some(step => step.id === id)) ?? null;
-}
-
-function orderedQuestGroups(quests) {
-  const groups = [];
-  const bySeries = new Map();
-  const other = [];
-  for (const quest of quests) {
-    const series = questSeriesFor(quest.id);
-    if (!series) {
-      other.push(quest);
-      continue;
-    }
-    if (!bySeries.has(series.id)) {
-      const group = { series, quests: [] };
-      bySeries.set(series.id, group);
-      groups.push(group);
-    }
-    bySeries.get(series.id).quests.push(quest);
-  }
-  for (const group of groups) {
-    const order = new Map(group.series.steps.map((step, index) => [step.id, index]));
-    group.quests.sort((left, right) => (order.get(Number(left.id)) ?? 0) - (order.get(Number(right.id)) ?? 0));
-  }
-  if (other.length) groups.push({ series: null, quests: other });
-  return groups;
-}
-
-function renderQuestGroups(quests, listClass, renderQuest) {
-  return orderedQuestGroups(quests).map(group =>
-    '<section class="task-series-group">' +
-      '<h4>' + esc(group.series?.name ?? "Other quests") + '</h4>' +
-      '<ul class="' + listClass + '">' + group.quests.map(renderQuest).join("") + '</ul>' +
-    '</section>'
-  ).join("");
-}
-
-function activeSeriesPredecessor(questId, activeIds, completedIds) {
-  const targetId = Number(questId);
-  for (const series of dungeonQuestSeries) {
-    const steps = new Map(series.steps.map(step => [step.id, step]));
-    const target = steps.get(targetId);
-    if (!target) continue;
-    const pending = [...(target.after ?? [])];
-    const visited = new Set();
-    while (pending.length) {
-      const predecessorId = pending.shift();
-      if (visited.has(predecessorId)) continue;
-      visited.add(predecessorId);
-      if (activeIds.has(predecessorId) && !completedIds.has(predecessorId)) return predecessorId;
-      pending.push(...(steps.get(predecessorId)?.after ?? []));
-    }
-  }
-  return null;
-}
-
 function characterDungeonQuestSection(character, progress, selectedDungeonId) {
   const completedAvailable = Boolean(character.completedAvailable || progress?.completed?.available);
   const activeAvailable = Boolean(character.activeAvailable || progress?.active?.available);
-  const completedIds = new Set([
+  const completedIds = questIdSet([
     ...(character.completedQuestIds ?? []),
     ...(progress?.completed?.quests ?? []).map(quest => quest.id)
-  ].map(Number));
-  const activeIds = new Set([
+  ]);
+  const activeIds = questIdSet([
     ...(character.activeQuestIds ?? []),
     ...(progress?.active?.quests ?? []).map(quest => quest.id)
-  ].map(Number));
+  ]);
+  const observed = new Set([...completedIds, ...activeIds]);
   const selectedGuide = dungeonQuestById.get(selectedDungeonId);
-  const selected = Boolean(selectedGuide?.quests.some(quest =>
+  const selected = Boolean(selectedGuide?.entries.some(quest =>
     questAvailableToCharacter(quest.id, character)));
   const rows = dungeons.map(dungeon => {
     const guide = dungeonQuestById.get(dungeon.id);
-    if (!guide?.quests?.length) return "";
-    const quests = guide.quests.filter(quest => questAvailableToCharacter(quest.id, character));
-    if (!quests.length) return "";
-    const count = completedAvailable ? quests.filter(quest => completedIds.has(quest.id)).length : null;
-    const summary = count === null
-      ? quests.length + ' indexed quests · completion history unavailable'
-      : count + '/' + quests.length + ' quests complete · ' + (quests.length - count) + ' missing';
-    const { series, standalone } = buildQuestFlows(quests, character);
+    if (!guide?.entries?.length) return "";
+    const entries = guide.entries.filter(quest => questAvailableToCharacter(quest.id, character));
+    if (!entries.length) return "";
+    const goals = eligibleDungeonQuests(guide, character, observed);
+    const eligibleGoals = guide.quests.filter(quest => questAvailableToCharacter(quest.id, character));
+    const count = completedAvailable ? goals.filter(quest => completedIds.has(quest.id)).length : null;
+    const locked = eligibleGoals.length - goals.length;
+    const summary = !goals.length
+      ? locked ? `No level-eligible dungeon objectives · ${locked} level-locked` : "Optional or dungeon-origin handoffs only"
+      : count === null
+        ? goals.length + ' level-eligible dungeon quests · completion history unavailable'
+        : count + '/' + goals.length + ' quests complete · ' + (goals.length - count) + ' missing';
+    const { series, standalone } = buildQuestFlows(entries, character);
     const renderStep = quest => {
       const complete = completedIds.has(quest.id);
       const active = activeIds.has(quest.id);
-      const later = completedAvailable && quest.after?.some(before => !completedIds.has(before.id));
-      const status = complete ? "Completed" : active ? "Active" : later ? "Later in series" :
-        completedAvailable ? "Missing" : "Unverified";
-      const statusClass = complete ? "status-cleared" : active ? "status-partial" : later ? "status-series-wait" : "";
-      const context = quest.context ? `<span class="quest-step-context">${esc(quest.context)}</span>` : "";
+      const levelLocked = !complete && !active && !meetsQuestLevel(quest, character);
+      // Only confirmed prerequisites block pickup; optional introductions do not.
+      const later = !levelLocked && !complete && !active && completedAvailable &&
+        quest.after?.some(before => !completedIds.has(before.id));
+      const status = complete ? "Completed" : active ? "Active" : levelLocked ? `Level ${quest.minLevel}+` :
+        later ? "Later in series" : completedAvailable ? "Missing" : "Unverified";
+      const statusClass = complete ? "status-cleared" : active ? "status-partial" : (later || levelLocked) ? "status-series-wait" : "";
+      const context = quest.context ? `<span class="quest-step-context">${esc(quest.context)}${countsForDungeon(quest) ? "" : " · not counted"}</span>` : "";
       const sequence = quest.after?.length
         ? `<small>After ${quest.after.map(wowheadQuest).join(" and ")}</small>`
         : "";
-      return `<li><span class="status-tag ${statusClass}">${status}</span>${wowheadQuest(quest)}${context}${sequence}</li>`;
+      const breadcrumb = quest.optionalBefore?.length
+        ? `<small>Optional lead-in: ${quest.optionalBefore.map(wowheadQuest).join(" and ")}</small>` : "";
+      const note = quest.note ? `<small>${esc(quest.note)}</small>` : "";
+      return `<li data-quest-id="${quest.id}" data-quest-kind="${esc(quest.kind ?? "context")}"><span class="status-tag ${statusClass}">${esc(status)}</span>${wowheadQuest(quest)}${context}${sequence}${breadcrumb}${note}</li>`;
     };
-    const chains = series.map(({ quest, steps }) => {
-      const name = questSeriesFor(quest.id)?.name ?? quest.name;
-      return `<section class="task-series-group">
-        <h4>${esc(name)}</h4>
+    const chains = series.map(({ quest, steps }) =>
+      `<section class="task-series-group">
+        <h4>${esc(quest.name)}</h4>
         <ol class="character-quest-steps quest-flow-steps" role="list">${steps.map(renderStep).join("")}</ol>
-      </section>`;
-    }).join("");
-    const otherQuests = standalone.length ? `<section class="task-series-group">
-      <h4>Other quests</h4>
-      <ul class="character-quest-steps">${standalone.map(renderStep).join("")}</ul>
+      </section>`).join("");
+    const group = (label, items) => items.length ? `<section class="task-series-group">
+      <h4>${esc(label)}</h4><ul class="character-quest-steps">${items.map(renderStep).join("")}</ul>
     </section>` : "";
+    const otherQuests = group("Other dungeon objectives", standalone.filter(countsForDungeon)) +
+      group("Prerequisites, follow-ups & dungeon handoffs", standalone.filter(quest => quest.kind === "context" || quest.kind === "handoff")) +
+      group("Optional & entrance quests", standalone.filter(quest => quest.kind === "optional"));
     const isSelected = dungeon.id === selectedDungeonId;
     return '<details class="planner-details character-dungeon-quest"' +
       (isSelected ? ' id="selected-dungeon-quest" data-selected-dungeon-quest open' : '') +
       '>' +
       '<summary><span><strong>' + esc(dungeon.name) + '</strong></span><span class="subtle">' + esc(summary) + '</span></summary>' +
-      (completedAvailable
-        ? '<p class="character-quest-note">' + (activeAvailable
-          ? 'Missing quests are not in completion history; Active means the quest is in the current log.'
-          : 'Missing quests are not in completion history; the active quest snapshot is unavailable.') + '</p>'
-        : '<p class="character-quest-note">Completion history is unavailable, so missing quest status cannot be confirmed.' +
-          (activeAvailable ? ' Active quests are still identified from the current log.' : '') + '</p>') +
+      '<p class="character-quest-note">Only level-eligible dungeon objectives and unique dungeon-item starters count. Shared objectives use the same completion flag; optional and outdoor steps do not count.' +
+      (locked && goals.length ? ' ' + locked + ' additional objective(s) require a higher level.' : '') +
+      (completedAvailable ? (activeAvailable ? ' Active means the quest is in the current log.' : ' Active quest snapshot unavailable.') :
+        ' Completion history is unavailable, so missing status cannot be confirmed.') + '</p>' +
       chains + otherQuests + '</details>';
   }).join("");
   const inner = rows || empty("No Horde dungeon quests are indexed.");
   return collapsibleSection(
     "Dungeon quest breakdown",
-    "Follow each quest series in order. Prerequisites and follow-ups outside the dungeon checklist are shown alongside the quests that count.",
+    "Follow each quest series from first to last. Dungeon objectives, shared quests, outdoor prerequisites, handoffs and optional tasks are labeled separately.",
     inner,
     selected
   );
@@ -259,14 +214,15 @@ function wowheadQuest(quest) {
   return `<a href="https://www.wowhead.com/forever/quest=${quest.id}" data-wowhead="quest=${quest.id}&amp;domain=forever" target="_blank" rel="noopener">${esc(quest.name)}</a>`;
 }
 
-function dungeonPriority(dungeon, data, activeQuests) {
+function dungeonPriority(dungeon, characters, observations) {
   const guide = dungeonQuestById.get(dungeon.id);
   const [minLevel, maxLevel] = dungeon.levels.split(/[–-]/).map(Number);
-  const characters = data.characters ?? [];
   const inRangeMembers = characters.filter(character => character.level >= minLevel && character.level <= maxLevel);
   const highestLevel = Math.max(0, ...characters.map(character => character.level ?? 0));
-  const activeMembers = quest => (activeQuests.get(quest.id) ?? [])
-    .filter(character => questAvailableToCharacter(quest.id, character));
+  const activeMembers = quest => characters.filter(character => {
+    const snapshot = observations.get(character);
+    return snapshot.active.has(quest.id) && questEligibleNow(quest, character, snapshot.observed);
+  });
   const active = (guide?.quests ?? []).reduce((sum, quest) => sum + activeMembers(quest).length, 0);
   const shared = (guide?.quests ?? []).filter(quest => activeMembers(quest).length > 1).length;
   return { dungeon, guide, active, shared, inRange: inRangeMembers.length, inRangeMembers, minLevel, levelDistance: Math.abs(highestLevel - maxLevel) };
@@ -274,40 +230,34 @@ function dungeonPriority(dungeon, data, activeQuests) {
 
 export function buildDungeonPlan(data) {
   const characters = data.characters ?? [];
-  const activeQuests = new Map();
-  const completedQuests = new Map();
-  for (const character of characters) {
-    for (const id of new Set((character.activeQuestIds ?? []).map(Number))) {
-      if (!activeQuests.has(id)) activeQuests.set(id, []);
-      activeQuests.get(id).push(character);
-    }
-    for (const id of (character.completedQuestIds ?? []).map(Number)) {
-      if (!completedQuests.has(id)) completedQuests.set(id, new Set());
-      completedQuests.get(id).add(character.id);
-    }
-  }
-  const ranked = dungeons.map(dungeon => dungeonPriority(dungeon, data, activeQuests))
+  const observations = new Map(characters.map(character => {
+    const active = questIdSet(character.activeQuestIds);
+    const completed = questIdSet(character.completedQuestIds);
+    return [character, { active, completed, observed: new Set([...active, ...completed]) }];
+  }));
+  const ranked = dungeons.map(dungeon => dungeonPriority(dungeon, characters, observations))
     .sort((left, right) => right.shared - left.shared || right.active - left.active || right.inRange - left.inRange || left.levelDistance - right.levelDistance || left.minLevel - right.minLevel);
+  function summarize(quests) {
+    return quests.map(quest => {
+      const eligibleMembers = characters.filter(character => questEligibleNow(quest, character, observations.get(character).observed));
+      const checkedMembers = eligibleMembers.filter(character => character.completedAvailable);
+      const completedMembers = checkedMembers.filter(character => observations.get(character).completed.has(quest.id));
+      return {
+        ...quest,
+        eligibleMembers,
+        active: eligibleMembers.filter(character => observations.get(character).active.has(quest.id)),
+        completedMembers,
+        incompleteMembers: checkedMembers.filter(character => !observations.get(character).completed.has(quest.id)),
+        unknownMembers: eligibleMembers.filter(character => !character.completedAvailable),
+        completed: completedMembers.length,
+        checked: checkedMembers.length
+      };
+    }).filter(quest => quest.eligibleMembers.length);
+  }
   return ranked.map(row => ({
     ...row,
-    quests: (row.guide?.quests ?? [])
-      .filter(quest => characters.some(character => questAvailableToCharacter(quest.id, character)))
-      .map(quest => {
-        const eligibleMembers = characters.filter(character => questAvailableToCharacter(quest.id, character));
-        const checkedMembers = eligibleMembers.filter(character => character.completedAvailable);
-        const completedMembers = eligibleMembers.filter(character =>
-          character.completedAvailable && completedQuests.get(quest.id)?.has(character.id));
-        return {
-          ...quest,
-          eligibleMembers,
-          active: (activeQuests.get(quest.id) ?? []).filter(character => questAvailableToCharacter(quest.id, character)),
-          completedMembers,
-          incompleteMembers: checkedMembers.filter(character => !completedQuests.get(quest.id)?.has(character.id)),
-          unknownMembers: eligibleMembers.filter(character => !character.completedAvailable),
-          completed: completedMembers.length,
-          checked: checkedMembers.length
-        };
-      })
+    quests: summarize(row.guide?.quests ?? []),
+    relatedQuests: summarize((row.guide?.entries ?? []).filter(quest => !countsForDungeon(quest)))
   }));
 }
 
@@ -316,59 +266,67 @@ function matrixHeader(label, key, direction, attributes = "") {
     data-sort-column="dungeon-matrix" data-sort-key="${key}" data-sort-direction="${direction}">${esc(label)}<span class="sort-indicator" aria-hidden="true"></span></button></th>`;
 }
 
+// The total and each dungeon use the same eligibility and the same normalized
+// history. Shared quests count in each relevant wing, but only once in the total.
+export function characterDungeonMatrix(character) {
+  const history = character.completedAvailable && Array.isArray(character.completedQuestIds)
+    ? questIdSet(character.completedQuestIds) : null;
+  const observed = questIdSet([...(character.activeQuestIds ?? []), ...(character.completedQuestIds ?? [])]);
+  const totalIds = new Set();
+  const cells = dungeons.map(dungeon => {
+    const guide = dungeonQuestById.get(dungeon.id);
+    const classEligible = (guide?.quests ?? []).filter(quest => questAvailableToCharacter(quest.id, character));
+    const eligible = eligibleDungeonQuests(guide, character, observed);
+    eligible.forEach(quest => totalIds.add(quest.id));
+    const total = eligible.length;
+    const count = total && history ? eligible.filter(quest => history.has(quest.id)).length : null;
+    const hasDetails = Boolean(guide?.entries.some(quest => questAvailableToCharacter(quest.id, character)));
+    const status = !guide?.entries?.length ? "unknown" : !classEligible.length ? "not-applicable" :
+      !total ? "level-locked" : count === null ? "unknown" : count === total ? "complete" : "incomplete";
+    return { dungeon, total, count, status, hasDetails, classEligible, eligible };
+  });
+  const completion = history ? [...totalIds].filter(id => history.has(id)).length : null;
+  return { cells, total: totalIds.size, completion };
+}
+
 function dungeonMatrix(characters) {
   const title = "Dungeon quest completion matrix";
   if (!characters.length) return collapsibleSection(title, "", empty("No characters on the roster."));
 
-  const columns = dungeons.map(dungeon => ({
-    ...dungeon,
-    questIds: [...new Set((dungeonQuestById.get(dungeon.id)?.quests ?? []).map(quest => quest.id))]
-  }));
-  const headings = columns.map(({ id, name }) =>
+  const headings = dungeons.map(({ id, name }) =>
     matrixHeader(name, id, "desc", `data-matrix-dungeon="${id}" data-dungeon-name="${esc(name.toLowerCase())}"`)).join("");
-  const allQuestIds = [...new Set(columns.flatMap(({ questIds }) => questIds))];
 
   const rows = characters.map(character => {
-    const history = character.completedAvailable && Array.isArray(character.completedQuestIds)
-      ? new Set(character.completedQuestIds.map(Number)) : null;
-    const eligibleQuestIds = new Set(allQuestIds.filter(questId => questAvailableToCharacter(questId, character)));
-    const eligibleTotal = eligibleQuestIds.size;
-    const completion = history ? [...eligibleQuestIds].filter(questId => history.has(questId)).length : null;
+    const { cells, total: eligibleTotal, completion } = characterDungeonMatrix(character);
     const totalLabel = completion === null
-      ? `${eligibleTotal} eligible quests. Armory completion history unavailable.`
-      : `${completion} of ${eligibleTotal} eligible dungeon quests complete.`;
+      ? `${eligibleTotal} level-eligible dungeon objectives. Armory completion history unavailable.`
+      : `${completion} of ${eligibleTotal} level-eligible dungeon quests complete (shared quests counted once).`;
     const totalCell = `<td class="matrix-total" title="${esc(totalLabel)}">
       <span aria-hidden="true">${completion ?? "—"}/${eligibleTotal}</span>
       <span class="matrix-visually-hidden">${esc(totalLabel)}</span>
     </td>`;
     const sortKeys = { name: character.name, completion };
-    const cells = columns.map(({ id, name, questIds }) => {
-      const totalIndexed = questIds.length;
-      const availableQuestIds = questIds.filter(questId => eligibleQuestIds.has(questId));
-      const total = availableQuestIds.length;
-      const notApplicable = totalIndexed > 0 && total === 0;
-      const count = total && history ? availableQuestIds.filter(questId => history.has(Number(questId))).length : null;
-      const status = notApplicable ? "not-applicable" : count === total ? "complete" : count === null ? "unknown" : "incomplete";
-      const label = notApplicable
-        ? "No indexed quests available for this character"
-        : !totalIndexed ? "No quests indexed" : count === null ? "No Armory completion history"
-        : count + " of " + total + " eligible indexed quests complete";
-      const value = notApplicable ? "N/A" : !totalIndexed ? "No index" : count === null ? "No history"
-        : (status === "complete" ? "✓" : "×") + " " + count + "/" + total;
+    const cellHtml = cells.map(({ dungeon: { id, name }, total, count, status, hasDetails, classEligible, eligible }) => {
+      const label = status === "not-applicable" ? (hasDetails ? "Optional quests or handoffs only — no counted objectives" : "No objectives for this character's class/race") :
+        status === "level-locked" ? "Dungeon quest objectives require a higher character level" :
+        status === "unknown" ? (!dungeonQuestById.get(id)?.entries?.length ? "No quests indexed" : "No Armory completion history") :
+        `${count} of ${total} level-eligible dungeon quests complete${eligible.some(quest => quest.kind === "shared") ? " (includes shared objectives)" : ""}${classEligible.length > total ? " · additional objectives level-locked" : ""}`;
+      const value = status === "not-applicable" ? (hasDetails ? "Optional" : "N/A") :
+        status === "level-locked" ? "Level locked" :
+        status === "unknown" ? (total ? "No history" : "No index") :
+        (status === "complete" ? "✓" : "×") + " " + count + "/" + total;
       sortKeys[id] = count;
-      const profileLabel = "Open " + character.name + "'s " + name + " quest details" +
-        (notApplicable ? " (no quests indexed for this character)" : count === null ? " (completion history unavailable)" :
-          ", " + count + " of " + total + " quests complete");
+      const profileLabel = `Open ${character.name}'s ${name} quest details: ${label}`;
       const href = "/character/" + encodeURIComponent(character.slug ?? character.id ?? "") +
         "/progress?dungeon=" + encodeURIComponent(id);
-      const cellContent = total
+      const cellContent = hasDetails
         ? '<a class="matrix-cell-link" href="' + href + '" data-nav aria-label="' + esc(profileLabel) + '">' +
-          '<span aria-hidden="true">' + value + '</span></a>'
-        : '<span aria-hidden="true">' + value + '</span>';
+          '<span aria-hidden="true">' + esc(value) + '</span></a>'
+        : '<span aria-hidden="true">' + esc(value) + '</span>';
       return '<td class="matrix-' + status + '" data-matrix-dungeon="' + id + '" title="' + esc(label) + '">' +
         cellContent + '<span class="matrix-visually-hidden">' + esc(label) + '</span></td>';
     }).join("");
-    return `<tr ${sortData(sortKeys)}>${totalCell}<th class="matrix-character" scope="row">${memberLink(character, true)}${character.level == null ? "" : `<small>Level ${esc(character.level)}</small>`}</th>${cells}</tr>`;
+    return `<tr ${sortData(sortKeys)}>${totalCell}<th class="matrix-character" scope="row">${memberLink(character, true)}${character.level == null ? "" : `<small>Level ${esc(character.level)}</small>`}</th>${cellHtml}</tr>`;
   }).join("");
 
   const tools = `<div class="matrix-toolbar">
@@ -379,26 +337,25 @@ function dungeonMatrix(characters) {
       <li class="matrix-complete"><span aria-hidden="true">✓</span> All complete</li>
       <li class="matrix-incomplete"><span aria-hidden="true">×</span> Incomplete</li>
       <li class="matrix-unknown"><span aria-hidden="true">—</span> No history or quest index</li>
-      <li class="matrix-not-applicable"><span aria-hidden="true">N/A</span> No eligible quests</li>
+      <li class="matrix-level-locked">Level locked</li>
+      <li class="matrix-not-applicable">N/A / Optional only</li>
     </ul>
   </div>`;
   const body = `<div class="matrix-scroll" data-matrix-scroll role="region" tabindex="0" aria-label="Scrollable dungeon quest matrix">
     <table class="dungeon-matrix">
-      <caption class="matrix-visually-hidden">Indexed dungeon quest completion by guild character</caption>
+      <caption class="matrix-visually-hidden">Level-eligible dungeon quest completion by guild character</caption>
       <thead><tr>${matrixHeader("Quests", "completion", "desc", 'class="matrix-total"')}${matrixHeader("Character", "name", "asc", 'class="matrix-character"')}${headings}</tr></thead>
       <tbody data-sort-list="dungeon-matrix" data-sort-default="completion:desc">${rows}</tbody>
     </table>
   </div>
   <p class="empty" data-matrix-empty role="status" hidden>No matching dungeons.</p>
-  <p class="panel-note">Quests shows completed out of eligible across all indexed dungeons. Each quest counts once in this total.</p>`;
+  <p class="panel-note">Quests shows completed / level-eligible dungeon objectives, including unfinished objectives in a quest chain. Outdoor prerequisites, optional quests and handoffs do not affect the totals. Shared quests count once in the character total; a shared quest's completion flag applies to each relevant wing.</p>`;
   return collapsibleSection(title, "Scroll to compare dungeons and select a column heading to sort.", body, true, tools);
 }
 
-function questProgressLines(row) {
-  if (!row.quests.length) return row.guide
-    ? empty("This guide has no quest references in the current index.")
-    : '<p class="empty">No Wowhead Forever dungeon guide is indexed yet.</p>';
-  return row.quests.map((quest, index) => {
+function questProgressLines(quests) {
+  if (!quests.length) return empty("No level-eligible objectives for the current roster.");
+  return quests.map((quest, index) => {
     const activeNames = quest.active.map(member => memberLink(member, true)).join(", ") || "None active in the latest snapshots";
     const complete = quest.completedMembers.length;
     const incomplete = quest.incompleteMembers.length;
@@ -413,7 +370,7 @@ function questProgressLines(row) {
       ${unknown ? characterGroup("No snapshot", quest.unknownMembers, "") : ""}
       </div></details>` : "";
     return `<div class="dungeon-quest line" ${sortData({ name: quest.name, id: quest.id, active: quest.active.length, completed: complete, index })}>
-      <div class="dungeon-quest-main"><strong>${wowheadQuest(quest)}</strong><small><b>Active:</b> ${activeNames}</small>${completion}${details}</div>
+      <div class="dungeon-quest-main"><strong>${wowheadQuest(quest)}</strong><small>${esc(questKindLabels[quest.kind])}${quest.minLevel ? " · Level " + quest.minLevel + "+" : ""}</small>${quest.note ? `<small>${esc(quest.note)}</small>` : ""}<small><b>Active:</b> ${activeNames}</small>${completion}${details}</div>
     </div>`;
   }).join("");
 }
@@ -422,9 +379,9 @@ function dungeonCard(row, priority, section) {
   const { dungeon } = row;
   const target = `${section}-${dungeon.id}`;
   const activeLabel = row.active ? `${row.active} active quest ${row.active === 1 ? "match" : "matches"}` : "No active quest matches";
-  const guideLink = row.guide ? `<a class="link" href="${esc(row.guide.guideUrl)}" target="_blank" rel="noopener">Wowhead guide</a>` : "";
+  const guideLink = row.guide ? `<a class="link" href="${esc(row.guide.guideUrl)}" target="_blank" rel="noopener">Dungeon guide</a>` : "";
   const order = [
-    ["index:asc", "Guide order"], ...questOrder,
+    ["index:asc", "Quest index order"], ...questOrder,
     ["active:desc", "Most active characters"], ["active:asc", "Fewest active characters"],
     ["completed:desc", "Most completed"], ["completed:asc", "Least completed"]
   ];
@@ -435,7 +392,9 @@ function dungeonCard(row, priority, section) {
     <div class="dungeon-card-content">
       <p class="panel-note"><strong>In suggested level range</strong> · ${row.inRangeMembers.map(member => memberLink(member, true)).join(", ") || "No characters"}</p>
       ${row.quests.length > 1 ? `<div class="planner-section-tools">${sortSelect(target, order, `${dungeon.name} quests`)}</div>` : ""}
-      <div class="dungeon-quest-list" data-sort-list="${target}">${questProgressLines(row)}</div>
+      <h3>Dungeon objectives</h3>
+      <div class="dungeon-quest-list" data-sort-list="${target}">${questProgressLines(row.quests)}</div>
+      ${row.relatedQuests.length ? `<details class="planner-details"><summary><strong>Prerequisites, follow-ups & optional quests</strong><span class="subtle">${row.relatedQuests.length} · not counted</span></summary>${row.relatedQuests.length > 1 ? `<div class="planner-section-tools">${sortSelect(target + "-related", order, `${dungeon.name} related quests`)}</div>` : ""}<div class="dungeon-quest-list" data-sort-list="${target}-related">${questProgressLines(row.relatedQuests)}</div></details>` : ""}
       ${guideLink ? `<p class="panel-note">${guideLink}</p>` : ""}
     </div>
   </details>`;
@@ -448,7 +407,7 @@ function characterQuestSection(characters, plan) {
     ["quests:desc", "Most active quests"], ["quests:asc", "Fewest active quests"]
   ];
   const rows = characters.map(character => {
-    const activeIds = new Set((character.activeQuestIds ?? []).map(Number));
+    const activeIds = questIdSet(character.activeQuestIds);
     const groups = character.activeAvailable ? plan.map(({ dungeon, quests }) => ({
       dungeon, quests: quests.filter(quest => activeIds.has(Number(quest.id)) &&
         questAvailableToCharacter(quest.id, character))
@@ -470,25 +429,26 @@ function characterQuestSection(characters, plan) {
 }
 
 function personalizedTaskResult(character, plan) {
-  const completedIds = new Set((character.completedQuestIds ?? []).map(Number));
-  const activeIds = new Set((character.activeQuestIds ?? []).map(Number)
-    .filter(id => questAvailableToCharacter(id, character)));
+  const completedIds = questIdSet(character.completedQuestIds);
+  const activeIds = questIdSet(character.activeQuestIds);
   const hasCompletion = Boolean(character.completedAvailable);
   const hasActive = Boolean(character.activeAvailable);
+  const observed = new Set([...activeIds, ...completedIds]);
   const level = character.level == null || character.level === "" ? null : Number.isFinite(Number(character.level)) ? Number(character.level) : null;
   const recommendations = plan.map((row, index) => {
-    const quests = row.quests.filter(quest =>
-      questAvailableToCharacter(quest.id, character) &&
-      (!hasCompletion || !completedIds.has(Number(quest.id))));
+    const quests = eligibleDungeonQuests(row.guide, character, observed).filter(quest => !hasCompletion || !completedIds.has(quest.id));
     if (!quests.length) return null;
     const items = quests.map(quest => {
-      const active = activeIds.has(Number(quest.id));
-      const blockedBy = !active && hasActive ? activeSeriesPredecessor(quest.id, activeIds, completedIds) : null;
-      return { quest, active, blockedBy };
+      const active = activeIds.has(quest.id);
+      const prep = active ? [] : nextQuestPrerequisites(quest.id, character, completedIds, activeIds, hasCompletion);
+      const blocked = !active && (prep.length > 0 || (hasCompletion &&
+        requiredQuestSteps(quest.id, character).some(step => !completedIds.has(step.id))));
+      return { quest, active, blocked, prep };
     });
-    const actionableCount = items.filter(item => !item.blockedBy).length;
+    const actionableCount = items.filter(item => !item.blocked).length;
     const activeCount = items.filter(item => item.active).length;
-    const sharedActive = quests.filter(quest => (quest.active ?? []).some(member => member.id !== character.id)).length;
+    const sharedActive = row.quests.filter(quest => quests.some(entry => entry.id === quest.id) &&
+      quest.active.some(member => member.id !== character.id)).length;
     const [minLevel, maxLevel] = row.dungeon.levels.split(/[–-]/).map(Number);
     const inRange = level !== null && level >= minLevel && level <= maxLevel;
     const levelDistance = level === null ? Number.POSITIVE_INFINITY
@@ -505,7 +465,7 @@ function personalizedTaskResult(character, plan) {
   );
   if (!recommendations.length) {
     const message = hasCompletion
-      ? "All indexed Horde dungeon quests are complete for this character."
+      ? "All currently level-eligible dungeon objectives are complete for this character. Higher-level and optional quests may remain."
       : "No dungeon quest recommendations are available from the current roster data.";
     return '<div class="task-list-result" data-personalized-task-list-for="' + esc(character.id ?? character.slug) + '" hidden><p class="empty">' + esc(message) + '</p></div>';
   }
@@ -516,35 +476,35 @@ function personalizedTaskResult(character, plan) {
   if (recommendation.sharedActive) reasons.push(recommendation.sharedActive + ' quest' + (recommendation.sharedActive === 1 ? '' : 's') + ' also active for guild members');
   if (recommendation.inRange) reasons.push('level ' + level + ' is in the suggested range');
   const reasonText = reasons.length ? reasons.join(" · ") : 'Closest level match for level ' + (level ?? "unknown");
-  const guidance = recommendation.actionableCount === 0
-    ? "The remaining quests follow an active series step. Complete the active quest first; later quests are not marked for pickup."
-    : hasCompletion
-      ? hasActive
-        ? "Grouped quests follow their series order. Pick up only available steps; later steps stay marked until the active prerequisite is complete."
-        : "Completion history is available, but the active quest log is not; verify each quest before picking it up."
-      : "Completion history is unavailable, so check each quest before picking it up.";
-  const itemById = new Map(items.map(item => [Number(item.quest.id), item]));
-  const tasks = renderQuestGroups(quests, "task-list-steps", quest => {
-    const item = itemById.get(Number(quest.id));
-    const action = item.active ? "Continue" : item.blockedBy ? "Later in series" : hasCompletion && hasActive ? "Pick up" : "Check status";
-    const statusClass = item.active ? "status-cleared" : item.blockedBy ? "status-series-wait" : "status-partial";
-    const note = item.blockedBy ? '<small>Wait until the active quest in this series is complete.</small>' : "";
-    return '<li><span class="status-tag ' + statusClass + '">' + action + '</span>' +
-      wowheadQuest(quest) + note + '</li>';
-  });
+  const guidance = hasCompletion
+    ? "Finish the earlier prerequisite steps before picking up locked dungeon objectives. Preparation tasks are not part of the dungeon completion count."
+    : "Completion history is unavailable. Verify prerequisites and quest pickup in game.";
+  const itemById = new Map(items.map(item => [item.quest.id, item]));
+  const ordered = buildQuestFlows(quests, character);
+  const groups = [...ordered.series.map(group => ({
+    name: group.quest.name, quests: group.steps.filter(step => itemById.has(step.id))
+  })), { name: "Other dungeon objectives", quests: ordered.standalone.filter(step => itemById.has(step.id)) }];
+  const prep = [...new Map(items.flatMap(item => item.prep).filter(step => !itemById.has(step.id)).map(step => [step.id, step])).values()];
+  const preparation = prep.length ? `<section class="task-series-group"><h4>Prerequisites to work on first</h4><ul class="task-list-steps">${prep.map(quest =>
+    `<li><span class="status-tag status-partial">${activeIds.has(quest.id) ? "Continue" : meetsQuestLevel(quest, character) && hasActive ? "Pick up" : "Check status"}</span>${wowheadQuest(quest)}<small>Preparation · not counted for this dungeon</small></li>`
+  ).join("")}</ul></section>` : "";
+  const tasks = groups.filter(group => group.quests.length).map(group => `<section class="task-series-group"><h4>${esc(group.name)}</h4>
+    <ul class="task-list-steps">${group.quests.map(quest => {
+      const item = itemById.get(quest.id);
+      const action = item.active ? "Continue" : item.blocked ? "Later in series" : hasCompletion && hasActive ? "Pick up" : "Check status";
+      const statusClass = item.active ? "status-cleared" : item.blocked ? "status-series-wait" : "status-partial";
+      const note = item.blocked ? '<small>Complete preceding required quest steps first.</small>' : "";
+      return '<li><span class="status-tag ' + statusClass + '">' + action + '</span>' + wowheadQuest(quest) + note + '</li>';
+    }).join("")}</ul></section>`).join("");
   const guide = row.guide?.guideUrl
     ? '<a class="link" href="' + esc(row.guide.guideUrl) + '" target="_blank" rel="noopener">Dungeon guide</a>'
     : "";
-  const laterNote = recommendation.items.some(item => item.blockedBy)
-    ? '<p class="panel-note">Later series steps are shown for context and are not pickup recommendations.</p>' : "";
   return '<div class="task-list-result" data-personalized-task-list-for="' + esc(character.id ?? character.slug) + '" hidden>' +
-    '<h3>' + (recommendation.actionableCount ? 'Recommended next dungeon: ' : 'Finish the active quest first: ') + esc(row.dungeon.name) + '</h3>' +
-    '<p class="panel-note">' + esc(reasonText) + ' · ' + recommendation.actionableCount + ' available step' +
-      (recommendation.actionableCount === 1 ? '' : 's') + (hasCompletion ? ' · ' + quests.length + ' unfinished indexed quest' +
-      (quests.length === 1 ? '' : 's') : ' to review') + '.</p>' +
-    '<p class="panel-note">' + esc(guidance) + ' ' + guide + '</p>' +
-    laterNote + tasks +
-  '</div>';
+    '<h3>' + (recommendation.actionableCount ? 'Recommended next dungeon: ' : 'Prepare for: ') + esc(row.dungeon.name) + '</h3>' +
+    '<p class="panel-note">' + esc(reasonText) + ' · ' + recommendation.actionableCount + ' dungeon objective' +
+      (recommendation.actionableCount === 1 ? '' : 's') + ' to work on' +
+      (hasCompletion ? ' · ' + quests.length + ' unfinished objective' + (quests.length === 1 ? '' : 's') : ' to review') + '.</p>' +
+    '<p class="panel-note">' + esc(guidance) + ' ' + guide + '</p>' + preparation + tasks + '</div>';
 }
 
 function personalizedTaskListSection(characters, plan) {

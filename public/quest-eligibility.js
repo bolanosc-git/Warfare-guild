@@ -19,6 +19,25 @@ for (const [classMask, raceMask, questIds] of hordeQuestGroups) {
   }
 }
 
+// QuestieDB Forever 0d50b8d and the current Tier 0.5 guide document the
+// following class routes. The older snapshot described several shared summons
+// as neutral/all-class, which incorrectly offered both paths to every character.
+for (const [id, mask] of [
+  [8962, 129], [8963, 1280], [8964, 12], [8965, 82],
+  [8966, 129], [8967, 1280], [8968, 12], [8969, 82],
+  [8985, 9], [8986, 1090], [8987, 144], [8988, 260],
+  [8989, 1090], [8990, 9], [8991, 144], [8992, 260]
+]) {
+  requirementsByQuest.set(id, { classMask: mask, raceMask: 0 });
+}
+// Seeking the Kor Gem is specifically the Forsaken Paladin version.
+requirementsByQuest.set(95042, { classMask: 2, raceMask: 2 });
+// The documented neutral Tier 0.5 lead-in is absent from the old snapshot.
+requirementsByQuest.set(8960, { classMask: 0, raceMask: 0 });
+// The latest Forever tables and actual Tauren/Troll guild completion snapshots
+// confirm this Horde-wide prerequisite; the old snapshot restricted it to Orc/Undead.
+requirementsByQuest.set(99156, { classMask: 0, raceMask: 0 });
+
 export function questAvailableToHorde(questId) {
   return requirementsByQuest.has(Number(questId));
 }

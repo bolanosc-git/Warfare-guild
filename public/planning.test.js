@@ -88,7 +88,9 @@ test("character breakdown shows the full dungeon quest flow and updates prerequi
     completed.quests = [{ id: 2864, name: "Tran'rek" }, { id: 2934, name: "Undamaged Venom Sac" }];
     const after = renderDungeon();
     assert.match(chain(after), /Completed<\/span><a [^>]*quest=2864\b[\s\S]+Missing<\/span><a [^>]*quest=2865\b/);
-    assert.match(after, /1\/\d+ quests complete/);
+    assert.match(after, /0\/8 quests complete/);
+    completed.quests.push({ id: 2865, name: "Scarab Shells" });
+    assert.match(renderDungeon(), /1\/8 quests complete/);
   } finally {
     if (location === undefined) delete globalThis.location;
     else globalThis.location = location;
