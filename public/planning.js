@@ -1,4 +1,4 @@
-import { dungeons, unlocks } from "./progress-catalog.js";
+import { dungeons, unlocks, dungeonClearProgress } from "./progress-catalog.js";
 import { esc, intro, validUrl, sortCompare, sortData, sortSelect } from "./ui.js";
 import {
   dungeonQuestById, questEligibleNow, questIdSet,
@@ -152,15 +152,7 @@ function availableQuests(progress) {
 }
 
 function dungeonChecklist(member, entries, progress, writable, canImport) {
-  const statuses = new Map(entries.filter(entry => entry.kind === "dungeon").map(entry => [entry.entry_key, entry.data]));
-  const logEntries = new Map(entries.filter(entry => entry.kind === "dungeon-log").map(entry => [entry.entry_key, entry.data]));
-  const fromArmory = new Map((progress?.encounters ?? []).map(entry => [entry.name.toLowerCase(), entry.status]));
-  const rows = dungeons.map((dungeon, catalogIndex) => {
-    const row = statuses.get(dungeon.id) ?? {};
-    const imported = logEntries.get(dungeon.id) ?? {};
-    const observed = fromArmory.get(dungeon.name.toLowerCase());
-    const current = [row.status, imported.status, observed].includes("cleared") ? "cleared" :
-      [row.status, imported.status, observed].includes("partial") ? "partial" : "none";
+  const rows = dungeonClearProgress(entries, progress?.encounters).map(({ dungeon, record: row, imported, observed, status: current }, catalogIndex) => {
     const log = validUrl(row.log || imported.log, reportHosts);
     const tags = [`Levels ${dungeon.levels}`, row.note, imported.kills?.length ? `${imported.kills.length} logged boss kills` : "",
       row.status ? "Guild record" : observed ? "Blizzard Armory" : imported.status ? "Warcraft Logs" : ""].filter(Boolean);

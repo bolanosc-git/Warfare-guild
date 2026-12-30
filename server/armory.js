@@ -183,6 +183,7 @@ export async function getCharacter(slug) {
 
 const activeQuestCache = new Map();
 const completedQuestCache = new Map();
+const encounterCache = new Map();
 
 function questEntries(entries) {
   return list(entries).flatMap(entry => {
@@ -217,23 +218,42 @@ async function completedQuestLog(member) {
   return result;
 }
 
-export async function getGuildQuestStatus() {
+async function dungeonEncounterLog(member) {
+  const previous = encounterCache.get(member.id);
+  if (previous?.expires > Date.now()) return previous.result;
+  const path = "/profile/wow/character/" + encodeURIComponent(member.slug) + "/encounters/dungeons";
+  const result = blizzard(path).then(({ data }) => ({
+    available: Array.isArray(data?.expansions),
+    encounters: list(data?.expansions).flatMap(expansion => list(expansion.instances).flatMap(instance => {
+      const name = localized(instance.instance?.name);
+      const modes = list(instance.modes).filter(mode => mode.progress?.completed_count > 0);
+      if (!name || !modes.length) return [];
+      const fullClear = modes.some(mode => mode.progress.total_count > 0 && mode.progress.completed_count >= mode.progress.total_count);
+      return [{ name, status: fullClear ? "cleared" : "partial" }];
+    }))
+  })).catch(() => ({ available: false, encounters: [] }));
+  encounterCache.set(member.id, { expires: Date.now() + 300_000, result });
+  return result;
+}
+
+export async function getGuildQuestStatus({ includeEncounters = false } = {}) {
   const { members } = await getGuild();
   const characters = [];
   for (let index = 0; index < members.length; index += 8) {
     const batch = members.slice(index, index + 8);
     const statuses = await Promise.all(batch.map(async member => {
       if (member.level < 10) {
-        return { ...member, activeAvailable: false, completedAvailable: false, activeQuestIds: [], completedQuestIds: [], updatedAt: null };
+        return { ...member, activeAvailable: false, completedAvailable: false, activeQuestIds: [], completedQuestIds: [], updatedAt: null, ...(includeEncounters ? { encountersAvailable: false, encounters: [] } : {}) };
       }
-      const [active, completed] = await Promise.all([activeQuestLog(member), completedQuestLog(member)]);
+      const [active, completed, encounters] = await Promise.all([activeQuestLog(member), completedQuestLog(member), includeEncounters ? dungeonEncounterLog(member) : null]);
       return {
         ...member,
         activeAvailable: active.available,
         completedAvailable: completed.available,
         activeQuestIds: active.quests.map(quest => quest.id),
         completedQuestIds: completed.quests.map(quest => quest.id),
-        updatedAt: active.updatedAt || completed.updatedAt || null
+        updatedAt: active.updatedAt || completed.updatedAt || null,
+        ...(includeEncounters ? { encountersAvailable: encounters.available, encounters: encounters.encounters } : {})
       };
     }));
     characters.push(...statuses);
@@ -250,20 +270,15 @@ const rejectUnreported = response => ({ data: response.status === "fulfilled" ? 
 export async function getCharacterProgress(member) {
   const path = `/profile/wow/character/${encodeURIComponent(member.slug)}`;
   const [active, completedResponse, encountersResponse] = await Promise.allSettled([
-    activeQuestLog(member), blizzard(`${path}/quests/completed`), blizzard(`${path}/encounters/dungeons`)
+    activeQuestLog(member), blizzard(`${path}/quests/completed`), dungeonEncounterLog(member)
   ]);
   const completed = rejectUnreported(completedResponse).data;
-  const encounters = rejectUnreported(encountersResponse).data;
+  const encounters = encountersResponse.status === "fulfilled" ? encountersResponse.value : { available: false, encounters: [] };
   return {
     active: active.value ?? { available: false, quests: [], updatedAt: null },
     completed: { available: completed !== null, quests: questEntries(completed?.quests) },
-    encounters: list(encounters?.expansions).flatMap(expansion => list(expansion.instances).flatMap(instance => {
-      const name = localized(instance.instance?.name);
-      const modes = list(instance.modes).filter(mode => mode.progress?.completed_count > 0);
-      if (!name || !modes.length) return [];
-      const fullClear = modes.some(mode => mode.progress.total_count > 0 && mode.progress.completed_count >= mode.progress.total_count);
-      return [{ name, status: fullClear ? "cleared" : "partial" }];
-    })),
+    encountersAvailable: encounters.available,
+    encounters: encounters.encounters,
     checkedAt: new Date().toISOString()
   };
 }

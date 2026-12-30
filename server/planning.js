@@ -35,9 +35,9 @@ export async function getPlanning(request) {
   const params = new URL(request.url).searchParams;
   const view = params.get("view");
   const writable = databaseConfigured() && armoryConfigured();
-  if (view === "planner") {
+  if (view === "planner" || view === "progress-tracker") {
     const [questStatus, entries] = await Promise.all([
-      armoryConfigured() ? getGuildQuestStatus() : Promise.resolve({ checked: 0, characters: [], checkedAt: new Date().toISOString() }),
+      armoryConfigured() ? getGuildQuestStatus({ includeEncounters: view === "progress-tracker" }) : Promise.resolve({ checked: 0, characters: [], checkedAt: new Date().toISOString() }),
       databaseConfigured() ? rows(progressTable, { select: progressFields, kind: "in.(dungeon,dungeon-log)", order: "kind,character_id,entry_key" }) : []
     ]);
     return { ...questStatus, entries, writable: databaseConfigured() && armoryConfigured() };
