@@ -1,6 +1,7 @@
 import { esc, validUrl, dateLabel, intro, panel, bindSorting, sortData, sortSelect } from "./ui.js";
 import { bindPlanning, planningPage, profileTabs } from "./planning.js";
 import { bindLeveling, levelingPage } from "./leveling.js";
+import { bindProgressTracker, progressTrackerPage } from "./progress-tracker.js";
 import { demoCharacter, demoMembers, demoReports } from "./demo.js";
 import { countRecentSims, latestReports, reportTime } from "./sim-reports.js";
 import { flushQueuedMutations, queuedMutationCount } from "./offline.js";
@@ -169,7 +170,7 @@ function overview() {
       ${panel("Guild roster", guildSize, rosterRows(state.members.slice(0, 4)), '<a href="/roster" data-nav class="link">Full roster</a>')}
       ${panel("Guild tools", "", [
         atlasEntry("crosshair", "Dungeon planner", "Compare active quests and see who’s in level range.", "Open planner", "/dungeon-planner"),
-        atlasEntry("users", "Character progress", "Active quests, dungeon clears, and attunements.", "Choose a character", "/roster"),
+        atlasEntry("users", "Progress Tracker", "Compare quest progression and recorded dungeon clears across the guild.", "View progress", "/progress-tracker"),
         atlasEntry("leaf", "Leveling guide", "Find efficient Horde questing zones and hubs for each character’s current level.", "Find questing zones", "/leveling")
       ].join(""))}
     </div>`;
@@ -354,6 +355,10 @@ async function render(moveFocus = true) {
       const reportData = await loadReports();
       result = roster(reportData.reports, reportData.reportError);
       title = "Guild Roster | Warfare";
+    } else if (path === "/progress-tracker") {
+      const data = await get("/api/planning?view=progress-tracker") ?? {};
+      result = progressTrackerPage({ ...data, characters: data.characters?.length ? data.characters : state.members }, state.mode === "demo");
+      title = "Progress Tracker | Warfare";
     } else if (path === "/leveling") {
       result = levelingPage(state.members, location.search, state.mode === "demo");
       title = "Leveling Guide | Warfare";
@@ -387,6 +392,7 @@ async function render(moveFocus = true) {
     const filters = main.querySelector("[data-roster-filters]");
     if (filters) bindRosterFilters(filters);
     bindSorting(main);
+    if (main.querySelector("[data-progress-tracker]")) bindProgressTracker(main);
     if (main.querySelector("[data-leveling]")) bindLeveling(main, state.members);
     if (main.querySelector("[data-planning]")) bindPlanning(main, state.members, message => {
       if (request !== renderRequest) return;

@@ -971,3 +971,64 @@ dialog .form-status:empty { display: none; }
   .leveling-table th, .leveling-table td { padding: 10px 9px; }
   .leveling-route li { padding-inline: 12px; }
 }
+
+/* Guild-wide progression */
+.tracker-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.tracker-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 17px 16px; background: var(--paper); border: 1px solid var(--rule); border-top: 2px solid #9e3a35; }
+.tracker-label { color: var(--muted); font-size: .83rem; font-weight: 650; }
+.tracker-stat strong { color: var(--accent); font: 800 clamp(1.85rem, 3.1vw, 2.65rem)/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.tracker-stat small, .tracker-table small { color: var(--muted); font-size: .77rem; font-weight: 400; line-height: 1.35; }
+.tracker-snapshot { margin: 12px 0 19px; }
+.tracker-toolbar { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 12px; padding: 13px 17px; border-bottom: 1px solid var(--rule); }
+.tracker-toolbar label { display: grid; gap: 4px; color: var(--muted); font-size: .82rem; }
+.tracker-toolbar input, .tracker-toolbar select { width: 100%; min-width: 0; min-height: 42px; }
+.tracker-count { align-self: center; white-space: nowrap; }
+.tracker-table-scroll { overflow-x: auto; }
+.tracker-table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+.tracker-table th, .tracker-table td { padding: 13px 11px; border-bottom: 1px solid var(--rule-light); vertical-align: middle; }
+.tracker-table thead th { background: var(--paper-deep); font-size: .79rem; color: var(--muted); }
+.tracker-table thead button { text-align: left; }
+.tracker-table tbody tr:last-child > * { border-bottom: 0; }
+.tracker-table tbody tr[hidden] { display: none; }
+.tracker-table tbody tr:hover { background: #342a26; }
+.tracker-table small { display: block; margin-top: 4px; }
+.tracker-character { min-width: 145px; }
+.tracker-level { color: var(--accent); font-weight: 700; }
+.tracker-quest-meter { min-width: 130px; }
+.tracker-meter { display: block; appearance: none; width: 100%; height: 7px; margin: 5px 0 3px; border: none; border-radius: 5px; overflow: hidden; background: #403639; color: #76ac83; }
+.tracker-meter::-webkit-progress-bar { background: #403639; }
+.tracker-meter::-webkit-progress-value { background: #76ac83; }
+.tracker-meter::-moz-progress-bar { background: #76ac83; }
+.tracker-notes { margin-top: 18px; padding: 14px 17px; color: var(--muted); font-size: .85rem; }
+.tracker-notes summary { font-weight: 650; color: var(--ink); }
+.tracker-notes ul { padding-left: 20px; margin-bottom: 0; }
+.tracker-notes li + li { margin-top: 6px; }
+@media (max-width: 960px) {
+  .tracker-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tracker-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tracker-count { grid-column: 1 / -1; }
+}
+@media (min-width: 721px) and (max-width: 900px) {
+  .header-inner { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .header-inner nav { overflow-x: auto; }
+  .header-inner nav a { font-size: .85rem; }
+}
+@media (max-width: 720px) {
+  .header-inner nav { gap: 12px; }
+  .header-inner nav a { font-size: .82rem; }
+  .tracker-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tracker-stat { padding: 12px; }
+  .tracker-stat:last-child { grid-column: 1 / -1; }
+  .tracker-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
+  .tracker-toolbar > :first-child { grid-column: 1 / -1; }
+  .tracker-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tracker-table thead button { visibility: hidden; }
+  .tracker-table, .tracker-table tbody { display: block; }
+  .tracker-table tbody tr:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; border-bottom: 1px solid var(--rule); }
+  .tracker-table tbody tr:last-child { border-bottom: 0; }
+  .tracker-table th, .tracker-table td { padding: 8px; border: none; min-width: 0; }
+  .tracker-table .tracker-level { grid-column: 2; grid-row: 1; text-align: right; }
+  .tracker-table .tracker-character { grid-column: 1; grid-row: 1; }
+  .tracker-table td::before { content: attr(data-label); display: block; color: var(--muted); font-size: .75rem; font-weight: 400; }
+  .tracker-table .tracker-quest-meter { grid-column: 1 / -1; }
+}

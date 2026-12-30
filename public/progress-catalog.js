@@ -45,3 +45,25 @@ export const unlocks = [
 
 export const dungeonById = new Map(dungeons.map(dungeon => [dungeon.id, dungeon]));
 export const unlockStepIds = new Set(unlocks.flatMap(unlock => unlock.steps.map(step => step.id)));
+
+// A full clear must come from a recorded dungeon result, never quest completion.
+export function dungeonClearProgress(entries = [], encounters = []) {
+  const statuses = new Map(entries.filter(entry => entry.kind === "dungeon").map(entry => [entry.entry_key, entry.data]));
+  const logEntries = new Map(entries.filter(entry => entry.kind === "dungeon-log").map(entry => [entry.entry_key, entry.data]));
+  const statusRank = { none: 0, partial: 1, cleared: 2 };
+  const fromArmory = new Map();
+  for (const entry of encounters) {
+    const name = entry.name?.toLowerCase();
+    if (name && (statusRank[entry.status] ?? 0) > (statusRank[fromArmory.get(name)] ?? 0)) {
+      fromArmory.set(name, entry.status);
+    }
+  }
+  return dungeons.map(dungeon => {
+    const record = statuses.get(dungeon.id) ?? {};
+    const imported = logEntries.get(dungeon.id) ?? {};
+    const observed = fromArmory.get(dungeon.name.toLowerCase());
+    const results = [record.status, imported.status, observed];
+    const status = results.includes("cleared") ? "cleared" : results.includes("partial") ? "partial" : "none";
+    return { dungeon, record, imported, observed, status };
+  });
+}
