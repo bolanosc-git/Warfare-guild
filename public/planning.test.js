@@ -96,3 +96,43 @@ test("character breakdown shows the full dungeon quest flow and updates prerequi
     else globalThis.location = location;
   }
 });
+
+test("Uldaman matrix requirements identify exactly the one missing counted quest before broader chains", () => {
+  const character = { id: 1, slug: "eusebius-pontiff", name: "Eusebius Pontiff", level: 53, className: "Hunter", race: "Troll" };
+  const done = [2258, 2202, 2278, 2283, 2284, 2318, 2338, 2339];
+  const progress = { completed: { available: true, quests: done.map(id => ({ id, name: "Quest #" + id })) }, active: { available: true, quests: [] } };
+  const location = globalThis.location;
+  globalThis.location = { search: "?dungeon=uldaman" };
+  try {
+    const renderDungeon = () => planningPage("character", { progress }, character).result
+      .match(/data-selected-dungeon-quest open>[\s\S]*?<\/details>/)?.[0] ?? "";
+    const requirements = html => html.match(/data-matrix-requirements[\s\S]*?<\/section>/)?.[0] ?? "";
+    const first = renderDungeon();
+    const summary = requirements(first);
+    assert.match(first, /8\/9 quests complete · 1 missing/);
+    assert.match(summary, /1 counted quest still needed/);
+    assert.match(summary, /5 objectives \+ 4 prerequisites/);
+    assert.deepEqual([...summary.matchAll(/data-matrix-missing-quest-id="(\d+)"/g)].map(m => Number(m[1])), [2418]);
+    assert.match(summary, /Missing<\/span><a [^>]*quest=2418\b[^>]*>Power Stones/);
+    assert.match(first, /data-quest-id="2418"[^>]*data-matrix-counted="true"/);
+    assert.match(first, /data-quest-id="2203"[^>]*data-matrix-counted="false"/);
+    assert.ok(first.indexOf("data-matrix-requirements") < first.indexOf("<h4>Uldaman Reagent Run</h4>"));
+    progress.active.quests.push({id:2418,name:"Power Stones"});
+    assert.match(requirements(renderDungeon()), /Active<\/span><a [^>]*quest=2418\b/);
+    progress.completed.quests.push({id:2418,name:"Power Stones"});
+    const complete = renderDungeon();
+    assert.match(complete, /9\/9 quests complete · 0 missing/);
+    assert.match(requirements(complete), /All counted quests complete/);
+    assert.doesNotMatch(requirements(complete), /data-matrix-missing-quest-id/);
+    progress.completed.quests = progress.completed.quests.filter(q => q.id !== 2258);
+    const prereq = requirements(renderDungeon());
+    assert.match(prereq, /data-matrix-missing-quest-id="2258"/);
+    assert.match(prereq, /Required prerequisite · Quest #2258/);
+    progress.completed.available = false;
+    assert.match(requirements(renderDungeon()), /Completion history is unavailable/);
+    assert.doesNotMatch(requirements(renderDungeon()), /data-matrix-missing-quest-id/);
+  } finally {
+    if (location === undefined) delete globalThis.location;
+    else globalThis.location = location;
+  }
+});
