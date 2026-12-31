@@ -5,7 +5,7 @@ import {
   meetsQuestLevel, countsForDungeon, questKindLabels
 } from "./dungeon-quests.js";
 import { questAvailableToCharacter } from "./quest-eligibility.js";
-import { buildQuestFlows, dungeonReadiness, dungeonPreparation } from "./quest-flow.js";
+import { buildQuestFlows, dungeonReadiness, dungeonPreparation, requiredQuestSteps } from "./quest-flow.js";
 import { queueMutation } from "./offline.js";
 
 const timeFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -73,7 +73,8 @@ function characterDungeonQuestSection(character, progress, selectedDungeonId) {
     const goals = readiness.steps;
     const countedIds = new Set(goals.map(quest => quest.id));
     const eligibleGoals = guide.quests.filter(quest => questAvailableToCharacter(quest.id, character));
-    const count = completedAvailable ? goals.filter(quest => completedIds.has(quest.id)).length : null;
+    const remaining = completedAvailable ? goals.filter(quest => !completedIds.has(quest.id)) : [];
+    const count = completedAvailable ? goals.length - remaining.length : null;
     const locked = eligibleGoals.length - readiness.objectives.length;
     const summary = !goals.length
       ? locked ? `No level-eligible dungeon objectives · ${locked} level-locked` : "No counted objectives for this character"
@@ -81,19 +82,24 @@ function characterDungeonQuestSection(character, progress, selectedDungeonId) {
         ? goals.length + ' dungeon quests & prerequisites · completion history unavailable'
         : count + '/' + goals.length + ' quests complete · ' + (goals.length - count) + ' missing';
     const { series, standalone } = buildQuestFlows(entries, flowCharacter, observed);
-    const renderStep = quest => {
+    const stepStatus = (quest, after) => {
       const complete = completedIds.has(quest.id);
       const active = activeIds.has(quest.id);
       const levelLocked = !complete && !active && !meetsQuestLevel(quest, character);
       // Only confirmed prerequisites block pickup; optional introductions do not.
       const later = !levelLocked && !complete && !active && completedAvailable &&
-        quest.after?.some(before => !completedIds.has(before.id));
+        after?.some(before => !completedIds.has(before.id));
       const status = complete ? "Completed" : active ? "Active" : levelLocked ? `Level ${quest.minLevel}+` :
-        later ? "Later in series" : completedAvailable ? "Missing" : "Unverified";
-      const statusClass = complete ? "status-cleared" : active ? "status-partial" : (later || levelLocked) ? "status-series-wait" : "";
+        later ? "Later in series" : completedAvailable ? (countedIds.has(quest.id) ? "Missing" : "Not completed") : "Unverified";
+      const statusClass = complete ? "status-cleared" : active ? "status-partial" : (later || levelLocked) ? "status-series-wait" :
+        status === "Missing" ? "status-quest-missing" : "";
+      return { status, statusClass };
+    };
+    const renderStep = quest => {
+      const { status, statusClass } = stepStatus(quest, quest.after);
       const isPrerequisite = countedIds.has(quest.id) && !readiness.objectiveIds.has(quest.id);
-      const contextLabel = isPrerequisite ? ["Required prerequisite · counted", ...(quest.context ?? "").split(" · ").slice(1)].join(" · ") :
-        [quest.context, countedIds.has(quest.id) ? "" : "not counted"].filter(Boolean).join(" · ");
+      const contextLabel = isPrerequisite ? ["Required prerequisite · counted in matrix", ...(quest.context ?? "").split(" · ").slice(1)].join(" · ") :
+        [quest.context, countedIds.has(quest.id) ? "counted in matrix" : "not counted"].filter(Boolean).join(" · ");
       const context = contextLabel ? `<span class="quest-step-context">${esc(contextLabel)}</span>` : "";
       const sequence = quest.after?.length
         ? `<small>After ${quest.after.map(wowheadQuest).join(" and ")}</small>`
@@ -101,8 +107,21 @@ function characterDungeonQuestSection(character, progress, selectedDungeonId) {
       const breadcrumb = quest.optionalBefore?.length
         ? `<small>Optional lead-in: ${quest.optionalBefore.map(wowheadQuest).join(" and ")}</small>` : "";
       const note = quest.note ? `<small>${esc(quest.note)}</small>` : "";
-      return `<li data-quest-id="${quest.id}" data-quest-kind="${esc(quest.kind ?? "context")}"><span class="status-tag ${statusClass}">${esc(status)}</span>${wowheadQuest(quest)}${context}${sequence}${breadcrumb}${note}</li>`;
+      return `<li data-quest-id="${quest.id}" data-quest-kind="${esc(quest.kind ?? "context")}" data-matrix-counted="${countedIds.has(quest.id)}"><span class="status-tag ${statusClass}">${esc(status)}</span>${wowheadQuest(quest)}${context}${sequence}${breadcrumb}${note}</li>`;
     };
+    // Build the short list from the very same readiness index as the matrix,
+    // not from optional rows or the broader chronological quest flow.
+    const remainingRows = remaining.map(quest => {
+      const { status, statusClass } = stepStatus(quest, requiredQuestSteps(quest.id, flowCharacter, observed));
+      const role = readiness.objectiveIds.has(quest.id) ? "Dungeon objective" : "Required prerequisite";
+      const note = quest.note ? `<small>${esc(quest.note)}</small>` : "";
+      return `<li data-matrix-missing-quest-id="${quest.id}"><span class="status-tag ${statusClass}">${esc(status)}</span>${wowheadQuest(quest)}<span class="quest-step-context">${esc(role)} · Quest #${quest.id}</span>${note}</li>`;
+    }).join("");
+    const matrixBreakdown = goals.length ? `<section class="quest-matrix-summary task-series-group" data-matrix-requirements aria-label="Matrix quest requirements">
+      <div class="quest-matrix-heading"><h4>${count === null ? "Counted quest requirements" : remaining.length ? `${remaining.length} counted ${remaining.length === 1 ? "quest" : "quests"} still needed` : "All counted quests complete"}</h4>
+      <span class="quest-step-context">${readiness.objectives.length} objectives + ${readiness.prerequisites.length} prerequisites</span></div>
+      ${count === null ? `<p class="character-quest-note">Completion history is unavailable; outstanding quests cannot be confirmed.</p>` : remaining.length ? `<ul class="character-quest-steps">${remainingRows}</ul>` : ""}
+    </section>` : "";
     const chains = series.map(({ quest, steps }) =>
       `<section class="task-series-group">
         <h4>${esc(quest.name)}</h4>
@@ -123,7 +142,7 @@ function characterDungeonQuestSection(character, progress, selectedDungeonId) {
       (locked && goals.length ? ' ' + locked + ' additional objective(s) require a higher level.' : '') +
       (completedAvailable ? (activeAvailable ? ' Active means the quest is in the current log.' : ' Active quest snapshot unavailable.') :
         ' Completion history is unavailable, so missing status cannot be confirmed.') + '</p>' +
-      chains + otherQuests + '</details>';
+      matrixBreakdown + chains + otherQuests + '</details>';
   }).join("");
   const inner = rows || empty("No Horde dungeon quests are indexed.");
   return collapsibleSection(

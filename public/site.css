@@ -548,6 +548,7 @@ select {
 
 .status-cleared { background: #233a30; color: #bfdfaf; border-color: #55715c; }
 .status-partial { background: #413522; color: #f4d290; border-color: #846e44; }
+.status-quest-missing { background: #49272b; color: #ffc6be; border-color: #99605d; }
 
 .row-actions { display: flex; flex: none; flex-wrap: wrap; gap: 7px; }
 .row-actions .button, .planner-grid .detail-row > .button { flex: none; min-height: 39px; padding: 7px 10px; }
@@ -722,6 +723,11 @@ select {
 .character-dungeon-quest > summary .subtle { text-align: right; }
 .character-dungeon-quest > summary > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .character-quest-note { margin: 0 0 10px; color: var(--muted); font-size: .875rem; }
+.quest-matrix-summary { margin: 0 0 15px; padding: 11px; border: 1px solid var(--rule-light); background: var(--paper-deep); }
+.quest-matrix-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.quest-matrix-heading h4 { color: var(--accent); margin: 0; }
+.quest-matrix-summary ul { margin-top: 8px; }
+.quest-matrix-summary p { margin: 6px 0 0; }
 .character-quest-steps li > a { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .quest-flow-steps { counter-reset: quest-step; }
 .quest-flow-steps li::before {
