@@ -483,7 +483,7 @@ function personalizedTaskResult(character, plan) {
       "No outstanding external prerequisites for the remaining objectives. Pick up available quests before entering.";
   const renderStep = ({ quest, objective, locations, isActive, before, levelLocked, blocked, action }) => {
     const badgeClass = isActive ? "status-partial" : blocked || levelLocked ? "status-series-wait" : "status-partial";
-    const description = objective ? (quest.kind === "origin" ? "Dungeon-item starter" : "Dungeon objective") :
+    const description = objective ? (quest.kind === "origin" ? "Dungeon quest starter" : "Dungeon objective") :
       "Required prerequisite" + (locations.length ? " · " + locations.join(" / ") : "");
     return `<li data-task-quest-id="${quest.id}"><span class="status-tag ${badgeClass}">${esc(action)}</span>${wowheadQuest(quest)}
       <small>${esc(description)} · counted in matrix</small>

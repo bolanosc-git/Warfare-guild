@@ -84,8 +84,8 @@ const reviewedDungeons = [
     [97287, "Shrewd Negotiations", "context", 24],
   ]],
   ["scarlet-graveyard", "https://www.wowhead.com/forever/guide/scarlet-monastery-graveyard-dungeon-overview-location-rewards", [
-    [1051, "Vorrel's Revenge", "handoff", 25, "Accept from Vorrel inside the Graveyard; defeat Nancy Vishas outside."],
-    [1113, "Hearts of Zeal", "optional", 30, "Collectible in Scarlet Monastery or outside; not a required wing clear."],
+    [1051, "Vorrel's Revenge", "origin", 25, "Accept from Vorrel inside the Graveyard; defeat Nancy Vishas outside."],
+    [1113, "Hearts of Zeal", "objective", 30, "Counted in Graveyard as a Scarlet Monastery quest; hearts can also be collected in other wings or outside. Requires Going, Going, Guano!."],
     [1109, "Going, Going, Guano!", "context", 30],
   ]],
   ["scarlet-library", "https://www.wowhead.com/forever/guide/scarlet-monastery-library-dungeon-overview-location-rewards", [
@@ -491,7 +491,7 @@ const reviewedDungeons = [
 const countedKinds = new Set(["objective", "shared", "origin"]);
 export const questKindLabels = {
   objective: "Dungeon objective", shared: "Shared dungeon objective",
-  origin: "Dungeon item starter", handoff: "Dungeon-origin handoff",
+  origin: "Dungeon quest starter", handoff: "Dungeon-origin handoff",
   context: "Quest-chain context", optional: "Optional / entrance"
 };
 

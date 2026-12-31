@@ -102,14 +102,45 @@ test("Shaper's Terrace and low-level matrices show level-locked, never false gre
   const finished = row(member({level:55,completedQuestIds:[95926,95928,97049]}),"shapers-terrace");
   assert.equal(finished.status,"complete");
   assert.equal(row(member({completedAvailable:false}),"shapers-terrace").status,"unknown");
-  assert.equal(row(member(),"scarlet-graveyard").status,"not-applicable");
-  assert.ok(row(member(),"scarlet-graveyard").hasDetails);
+
+});
+
+test("Scarlet Monastery Graveyard counts both Horde quests plus the genuine prerequisite", () => {
+  const graveyard = "scarlet-graveyard";
+  assert.deepEqual(ids(guide(graveyard).quests), [1051, 1113]);
+  assert.equal(row(member({level:24}),graveyard).status,"level-locked");
+  for (const [className,race] of [["Warrior","Orc"],["Priest","Undead"],["Shaman","Tauren"],["Hunter","Troll"],["Paladin","Undead"]]) {
+    const character = member({className,race,level:25});
+    assert.deepEqual([row(character,graveyard).count,row(character,graveyard).total,row(character,graveyard).status],[0,1,"incomplete"]);
+    const higher = {...character,level:30,completedQuestIds:[1051,1109]};
+    const cell = row(higher,graveyard);
+    assert.deepEqual([cell.count,cell.total,cell.status],[2,3,"incomplete"]);
+    assert.deepEqual(ids(cell.prerequisites),[1109]);
+    assert.deepEqual(ids(cell.objectives),[1051,1113]);
+    const complete = {...higher,completedQuestIds:[1051,1109,1113]};
+    assert.deepEqual([row(complete,graveyard).count,row(complete,graveyard).total,row(complete,graveyard).status],[3,3,"complete"]);
+    assert.equal(row({...complete,completedAvailable:false},graveyard).status,"unknown");
+    const prep = dungeonPreparation(guide(graveyard),{...character,level:30});
+    assert.equal(prep.steps.find(step => step.quest.id===1051).action,"Obtain inside");
+    assert.deepEqual(ids(prep.preparation.map(step=>step.quest)),[1109]);
+    assert.equal(prep.steps.find(step=>step.quest.id===1113).blocked,true);
+    const matrix = characterDungeonMatrix(complete);
+    assert.equal(matrix.completion,3);
+  }
+  for (const wing of ["scarlet-library","scarlet-armory","scarlet-cathedral"]) {
+    assert.equal(guide(wing).entries.find(quest=>quest.id===1113).kind,"optional");
+  }
+  const data = {characters:[member({level:30,completedQuestIds:[1051,1109]})]};
+  const plan = buildDungeonPlan(data).find(r=>r.dungeon.id===graveyard);
+  assert.deepEqual(ids(plan.quests),[1051,1113]);
+  assert.deepEqual(ids(plan.prerequisiteQuests),[1109]);
+  assert.match(planningPage("planner",data).result,/matrix-incomplete" data-matrix-dungeon="scarlet-graveyard"[\s\S]*?× 2\/3/);
 });
 
 test("matrix deduplicates shared quests across wings and recognizes either Darkreaver completion ID", () => {
   const character = member({className:"Shaman",race:"Tauren",completedQuestIds:[1048,7668,8258,1113]});
   const matrix = characterDungeonMatrix(character);
-  assert.equal(matrix.completion,2);
+  assert.equal(matrix.completion,3);
   for (const wing of ["scarlet-library","scarlet-armory","scarlet-cathedral"]) assert.equal(row(character,wing).count,1);
   const scholo = row(character,"scholomance");
   assert.equal(scholo.count,1);
@@ -166,11 +197,11 @@ test("optional Tier 0.5 summons match all nine class routes without requiring ot
   }
 });
 
-test("rendered planner provides locked, optional and complete cells with navigable breakdown links", () => {
+test("rendered planner provides locked, incomplete and complete cells with navigable breakdown links", () => {
   const result = planningPage("planner",{characters:[member({level:54}),member({id:2,slug:"other",level:60,completedQuestIds:[95926,95928,97049]})]}).result;
   assert.match(result,/matrix-level-locked" data-matrix-dungeon="shapers-terrace"/);
   assert.match(result,/matrix-complete" data-matrix-dungeon="shapers-terrace"/);
-  assert.match(result,/matrix-not-applicable" data-matrix-dungeon="scarlet-graveyard"/);
+  assert.match(result,/matrix-incomplete" data-matrix-dungeon="scarlet-graveyard"/);
   assert.match(result,/progress\?dungeon=scarlet-graveyard/);
   assert.match(result,/Required prerequisites<\/strong>/);
   assert.match(result,/Other quest-chain steps & optional quests/);
