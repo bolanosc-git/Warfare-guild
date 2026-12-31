@@ -5,14 +5,14 @@ import { dungeonQuestById } from "./dungeon-quests.js";
 import { countRecentSims, latestReports } from "./sim-reports.js";
 
 test("dungeon recommendations prioritize shared active quests and expose completion counts", () => {
-  const guide = dungeonQuestById.get("hall-of-thanes");
+  const guide = dungeonQuestById.get("ragefire-chasm");
   const questId = guide.quests[0].id;
   const data = { characters: [
     { id: 1, name: "Grum", slug: "grum", level: 15, activeAvailable: true, completedAvailable: true, activeQuestIds: [questId], completedQuestIds: [] },
     { id: 2, name: "Kaela", slug: "kaela", level: 16, activeAvailable: true, completedAvailable: true, activeQuestIds: [questId], completedQuestIds: [questId] }
   ] };
   const plan = buildDungeonPlan(data);
-  assert.equal(plan[0].dungeon.id, "hall-of-thanes");
+  assert.equal(plan[0].dungeon.id, "ragefire-chasm");
   assert.equal(plan[0].shared, 1);
   assert.deepEqual(plan[0].quests.find(quest => quest.id === questId).active.map(member => member.id), [1, 2]);
   assert.equal(plan[0].quests.find(quest => quest.id === questId).completed, 1);

@@ -2,7 +2,7 @@
 // Blizzard's Forever dungeon guide and the sources linked from the Progress page.
 // Alliance-only dungeons are excluded from the shared Horde catalog.
 export const dungeons = [
-  ["hall-of-thanes", "Hall of Thanes", "13–18"], ["ragefire-chasm", "Ragefire Chasm", "13–18"],
+  ["ragefire-chasm", "Ragefire Chasm", "13–18"],
   ["ruins-of-lordaeron", "Ruins of Lordaeron", "15–20"], ["wailing-caverns", "Wailing Caverns", "15–25"],
   ["shadowfang-keep", "Shadowfang Keep", "22–30"],
   ["excavation-site", "Excavation Site", "24–29"],

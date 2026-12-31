@@ -2,13 +2,11 @@
 // individual Forever quest records and dungeon guides. Quest entries are classified by objective location;
 // guide links are references, never a source of automatic assignments. Each tuple: ID, name, kind, min level, optional note.
 // Krol'dok #95056 is an NYI Horde escort placeholder; do not add it until live availability is confirmed.
+// Prerequisite/optional audit 2026-12-31: count documented shared objectives and one-time dungeon starters.
 // #7668 is an alternative version of #8258; keep one objective and recognize either completion flag.
 import { questAvailableToHorde, questAvailableToCharacter } from "./quest-eligibility.js";
 
 const reviewedDungeons = [
-  ["hall-of-thanes", "https://www.wowhead.com/forever/guide/hall-of-thanes-dungeon-overview-location-rewards", [
-    [96395, "An Ancient Grudge", "objective", 10, "Neutral quest given by the Ghostly Attendant inside the dungeon."],
-  ]],
   ["ragefire-chasm", "https://www.wowhead.com/forever/guide/ragefire-chasm-dungeon-overview-location-rewards", [
     [5761, "Slaying the Beast", "objective", 9],
     [5725, "The Power to Destroy...", "objective", 9],
@@ -35,11 +33,11 @@ const reviewedDungeons = [
     [97290, "Unending Torment", "context", 15],
   ]],
   ["wailing-caverns", "https://www.wowhead.com/forever/guide/wailing-caverns-dungeon-overview-location-rewards", [
-    [962, "Serpentbloom", "optional", 14, "Can be gathered before or inside the instance."],
-    [1491, "Smart Drinks", "optional", 13, "Can be collected before or inside the instance."],
+    [962, "Serpentbloom", "objective", 14, "Can be gathered before or inside the instance."],
+    [1491, "Smart Drinks", "objective", 13, "Can be collected before or inside the instance."],
     [865, "Raptor Horns", "context", 13],
     [959, "Trouble at the Docks", "optional", 14, "Target is in the entrance area before the portal."],
-    [1486, "Deviate Hides", "optional", 13, "Can be collected before or inside the instance."],
+    [1486, "Deviate Hides", "objective", 13, "Can be collected before or inside the instance."],
     [1487, "Deviate Eradication", "objective", 15],
     [6981, "The Glowing Shard", "origin", 15, "Quest starts from Mutanus’s Glowing Shard."],
     [914, "Leaders of the Fang", "objective", 11],
@@ -85,11 +83,11 @@ const reviewedDungeons = [
   ]],
   ["scarlet-graveyard", "https://www.wowhead.com/forever/guide/scarlet-monastery-graveyard-dungeon-overview-location-rewards", [
     [1051, "Vorrel's Revenge", "origin", 25, "Accept from Vorrel inside the Graveyard; defeat Nancy Vishas outside."],
-    [1113, "Hearts of Zeal", "objective", 30, "Counted in Graveyard as a Scarlet Monastery quest; hearts can also be collected in other wings or outside. Requires Going, Going, Guano!."],
+    [1113, "Hearts of Zeal", "shared", 30, "Shared across Scarlet Monastery wings; requires Going, Going, Guano! Hearts can also drop outside."],
     [1109, "Going, Going, Guano!", "context", 30],
   ]],
   ["scarlet-library", "https://www.wowhead.com/forever/guide/scarlet-monastery-library-dungeon-overview-location-rewards", [
-    [1113, "Hearts of Zeal", "optional", 30, "Collectible in Scarlet Monastery or outside; not a required wing clear."],
+    [1113, "Hearts of Zeal", "shared", 30, "Shared across Scarlet Monastery wings; requires Going, Going, Guano! Hearts can also drop outside."],
     [1109, "Going, Going, Guano!", "context", 30],
     [1049, "Compendium of the Fallen", "objective", 28],
     [1160, "Test of Lore", "objective", 25],
@@ -110,12 +108,12 @@ const reviewedDungeons = [
   ]],
   ["scarlet-armory", "https://www.wowhead.com/forever/guide/scarlet-monastery-armory-dungeon-overview-location-rewards", [
     [1048, "Into The Scarlet Monastery", "shared", 33, "One quest across Library (Loksey), Armory (Herod) and Cathedral (Mograine/Whitemane). The Armory records only the final quest completion."],
-    [1113, "Hearts of Zeal", "optional", 30, "Collectible in Scarlet Monastery or outside; not a required wing clear."],
+    [1113, "Hearts of Zeal", "shared", 30, "Shared across Scarlet Monastery wings; requires Going, Going, Guano! Hearts can also drop outside."],
     [1109, "Going, Going, Guano!", "context", 30],
   ]],
   ["scarlet-cathedral", "https://www.wowhead.com/forever/guide/scarlet-monastery-cathedral-dungeon-overview-location-rewards", [
     [1048, "Into The Scarlet Monastery", "shared", 33, "One quest across Library (Loksey), Armory (Herod) and Cathedral (Mograine/Whitemane). The Armory records only the final quest completion."],
-    [1113, "Hearts of Zeal", "optional", 30, "Collectible in Scarlet Monastery or outside; not a required wing clear."],
+    [1113, "Hearts of Zeal", "shared", 30, "Shared across Scarlet Monastery wings; requires Going, Going, Guano! Hearts can also drop outside."],
   ]],
   ["gnomeregan", "https://www.wowhead.com/forever/guide/gnomeregan-dungeon-overview-location-rewards", [
     [2842, "Chief Engineer Scooty", "context", 25],
@@ -164,10 +162,10 @@ const reviewedDungeons = [
   ]],
   ["uldaman", "https://www.wowhead.com/forever/guide/uldaman-dungeon-overview-location-rewards", [
     [2342, "Reclaimed Treasures", "optional", 33, "Chest is outside the instance."],
-    [2202, "Uldaman Reagent Run", "optional", 36, "Fungus is available outside and inside."],
+    [2202, "Uldaman Reagent Run", "objective", 36, "Fungus is available outside and inside."],
     [2258, "Badlands Reagent Run", "context", 36],
     [2283, "Necklace Recovery", "optional", 37, "Necklace can drop outside and inside."],
-    [2418, "Power Stones", "optional", 30, "Power stones can drop outside and inside."],
+    [2418, "Power Stones", "objective", 30, "Power stones can drop outside and inside."],
     [709, "Solution to Doom", "optional", 30, "Chest is outside the instance."],
     [2278, "The Platinum Discs", "objective", 40],
     [1956, "Power in Uldaman", "objective", 35],
@@ -208,7 +206,7 @@ const reviewedDungeons = [
     [7067, "The Pariah's Instructions", "objective", 39],
     [7044, "Legends of Maraudon", "objective", 41],
     [7046, "The Scepter of Celebras", "objective", 41],
-    [7066, "Seed of Life", "handoff", 45, "Accept from Zaetar’s Spirit; deliver outside in Moonglade."],
+    [7066, "Seed of Life", "origin", 39, "Accept from Zaetar’s Spirit; deliver outside in Moonglade."],
   ]],
   ["alcaz-prison", "https://www.wowhead.com/forever/guide/alcaz-prison-dungeon-overview-location-rewards", [
     [95309, "No Orc Left Behind", "objective", 48],
@@ -223,7 +221,7 @@ const reviewedDungeons = [
     [96376, "State Secrets", "context", 48],
   ]],
   ["sunken-temple", "https://www.wowhead.com/forever/guide/the-temple-of-atalhakkar-dungeon-overview-location-rewards", [
-    [1445, "The Temple of Atal'Hakkar", "optional", 38, "Fetishes can also be collected outside the instance."],
+    [1445, "The Temple of Atal'Hakkar", "objective", 38, "Fetishes can also be collected outside the instance."],
     [1424, "Pool of Tears", "context", 38],
     [4146, "Zapper Fuel", "objective", 47],
     [4145, "Larion and Muigin", "context", 47],
@@ -272,7 +270,6 @@ const reviewedDungeons = [
     [4132, "Operation: Death to Angerforge", "objective", 52],
     [4122, "Grark Lorkrub", "context", 52],
     [4003, "The Royal Rescue", "objective", 48],
-    [4023, "A Taste of Flame", "context", 52],
     [3982, "What Is Going On?", "objective", 48],
     [4001, "What Is Going On?", "objective", 48],
     [4002, "The Eastern Kingdoms", "context", 48],
@@ -288,7 +285,7 @@ const reviewedDungeons = [
     [86746, "The Legashi Threat", "context", 47],
     [92069, "Claws That Rend, Tusks that Gore", "objective", 45],
     [92066, "The Twin Bears", "objective", 47],
-    [92070, "A Lost Memento", "optional", 47, "Necklace can drop inside Blackmaw Hold or outside."],
+    [92070, "A Lost Memento", "origin", 47, "Necklace can drop inside Blackmaw Hold or outside."],
     [97198, "Blackmaw Magic", "objective", 52],
     [92343, "Get to the Roots of It", "objective", 45],
     [92346, "Beneath Nordrassil", "context", 45],
@@ -334,8 +331,8 @@ const reviewedDungeons = [
     [4903, "Warlord's Command", "context", 55],
     [6602, "Blood of the Black Dragon Champion", "objective", 55],
     [7761, "Blackhand's Command", "objective", 55],
-    [5160, "The Matron Protectorate", "handoff", 57],
-    [5047, "Pip Quickwit, At Your Service!", "handoff", 55],
+    [5160, "The Matron Protectorate", "origin", 57, "Accept from Awbee inside Upper Blackrock Spire."],
+    [5047, "Pip Quickwit, At Your Service!", "origin", 55, "Accept inside after a party member skins The Beast; requires sufficiently skilled skinning."],
     [4735, "Egg Collection", "objective", 57],
     [4734, "Egg Freezing", "objective", 57],
     [4726, "Broodling Essence", "context", 50],

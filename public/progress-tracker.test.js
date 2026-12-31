@@ -75,3 +75,13 @@ test("tracker renders sortable columns, searchable roster, character links and d
   assert.match(html, /No level-eligible quests/);
   assert.match(progressTrackerPage({ characters: [] }, true), /Preview roster/);
 });
+
+test("removed Hall of Thanes is excluded from every tracked dungeon metric, including legacy clear records", () => {
+  const character = {...shaman, completedQuestIds:[96395], encounters:[{name:"Hall of Thanes",status:"cleared"}]};
+  const entries = [{character_id:1,kind:"dungeon",entry_key:"hall-of-thanes",data:{status:"cleared"}}];
+  assert.equal(characterDungeonMatrix(character).cells.length,32);
+  assert.equal(characterDungeonMatrix(character).completion,0);
+  assert.equal(dungeonClearProgress(entries,character.encounters).length,32);
+  assert.equal(characterProgressSummary(character,entries).cleared,0);
+  assert.ok(!dungeonClearProgress(entries,character.encounters).some(row=>row.dungeon.id==="hall-of-thanes"));
+});

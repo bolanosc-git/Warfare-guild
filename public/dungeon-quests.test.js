@@ -16,8 +16,8 @@ const row = (character, dungeon) => characterDungeonMatrix(character).cells.find
 const flow = (dungeon, character, id) => buildQuestFlows(guide(dungeon).entries, character).series
   .find(series => series.steps.some(step => step.id === id))?.steps ?? [];
 
-test("all 33 Horde dungeon and wing indexes are curated, nonempty, unique, and level-aware", () => {
-  assert.equal(dungeonQuestCatalog.length, 33);
+test("all 32 tracked Horde dungeon and wing indexes are curated, nonempty, unique, and level-aware", () => {
+  assert.equal(dungeonQuestCatalog.length, 32);
   assert.deepEqual(dungeonQuestCatalog.map(g => g.dungeonId), dungeons.map(d => d.id));
   for (const g of dungeonQuestCatalog) {
     assert.ok(g.guideUrl && g.entries.length, g.dungeonId);
@@ -27,6 +27,7 @@ test("all 33 Horde dungeon and wing indexes are curated, nonempty, unique, and l
     assert.deepEqual(g.quests, g.entries.filter(countsForDungeon));
   }
   assert.deepEqual(ids(guide("shapers-terrace").quests).sort((a,b) => a-b), [95926,95928,97049]);
+  assert.ok(!dungeonQuestById.has("hall-of-thanes"));
   assert.ok(!dungeonQuestById.has("deadmines") && !dungeonQuestById.has("stockade"));
 });
 
@@ -45,7 +46,6 @@ test("unrelated outdoor quests and wrong-instance assignments are not in reviewe
     "upper-blackrock-spire": [4133],
     "kroldok-stronghold": [95056,94969],
     "blackfathom-deeps": [1198],
-    "hall-of-thanes": [96394],
     "scholomance": [7668]
   };
   for (const [dungeon, banned] of Object.entries(removed)) {
@@ -82,14 +82,14 @@ test("Sunken Temple retains the documented class quests one per eligible charact
 test("Sunken Temple: genuine outdoor and other-dungeon prerequisites count, unrelated outdoor quests do not", () => {
   const character = member({completedQuestIds:[3520,3527,4787,1424,7850,7849,1445]});
   const cell = row(character,"sunken-temple");
-  assert.equal(cell.count,3);
-  assert.ok([3520,3527,4787].every(id => ids(cell.prerequisites).includes(id)));
-  assert.ok([1424,7850,7849,1445].every(id => !ids(cell.eligible).includes(id)));
+  assert.equal(cell.count,5);
+  assert.ok([3520,3527,4787,1424,1429,1444].every(id => ids(cell.prerequisites).includes(id)));
+  assert.ok([7850,7849].every(id => !ids(cell.eligible).includes(id)));
   const chain = flow("sunken-temple",character,3528);
   const sequence = [3520,3527,4787,3528];
   assert.deepEqual(ids(chain).filter(id => sequence.includes(id)),sequence);
   assert.deepEqual(ids(chain.filter(countsForDungeon)),[3528]);
-  assert.equal(row({...character,completedQuestIds:[...character.completedQuestIds,3528]},"sunken-temple").count,4);
+  assert.equal(row({...character,completedQuestIds:[...character.completedQuestIds,3528]},"sunken-temple").count,6);
 });
 
 test("Shaper's Terrace and low-level matrices show level-locked, never false green or No Index", () => {
@@ -128,7 +128,7 @@ test("Scarlet Monastery Graveyard counts both Horde quests plus the genuine prer
     assert.equal(matrix.completion,3);
   }
   for (const wing of ["scarlet-library","scarlet-armory","scarlet-cathedral"]) {
-    assert.equal(guide(wing).entries.find(quest=>quest.id===1113).kind,"optional");
+    assert.equal(guide(wing).entries.find(quest=>quest.id===1113).kind,"shared");
   }
   const data = {characters:[member({level:30,completedQuestIds:[1051,1109]})]};
   const plan = buildDungeonPlan(data).find(r=>r.dungeon.id===graveyard);
@@ -141,7 +141,7 @@ test("matrix deduplicates shared quests across wings and recognizes either Darkr
   const character = member({className:"Shaman",race:"Tauren",completedQuestIds:[1048,7668,8258,1113]});
   const matrix = characterDungeonMatrix(character);
   assert.equal(matrix.completion,3);
-  for (const wing of ["scarlet-library","scarlet-armory","scarlet-cathedral"]) assert.equal(row(character,wing).count,1);
+  for (const wing of ["scarlet-library","scarlet-armory","scarlet-cathedral"]) assert.equal(row(character,wing).count,2);
   const scholo = row(character,"scholomance");
   assert.equal(scholo.count,1);
   assert.equal(ids(scholo.eligible).filter(id => id===8258 || id===7668).length,1);
@@ -159,10 +159,11 @@ test("optional repeatables and unrelated outdoor quests do not count; genuine pr
   const plan = buildDungeonPlan({characters:[character]});
   const blackmaw = plan.find(r => r.dungeon.id==="blackmaw-hold");
   assert.equal(blackmaw.active,0);
-  assert.equal(row(character,"blackmaw-hold").count,1);
+  assert.equal(row(character,"blackmaw-hold").count,2);
   assert.ok(ids(blackmaw.prerequisiteQuests).includes(92346));
   assert.ok([96246,97327,92067].every(id => ids(blackmaw.relatedQuests).includes(id)));
   assert.ok(!ids(blackmaw.quests).includes(92422));
+  assert.ok(ids(blackmaw.prerequisiteQuests).includes(86746));
   // One-time, instance-required quest item starters do count, but their handoffs do not.
   assert.equal(row(member({completedQuestIds:[6522,6521]}),"razorfen-kraul").count,1);
   assert.equal(row(member({completedQuestIds:[6522,6521]}),"razorfen-downs").count,0);
@@ -274,4 +275,104 @@ test("personalized next dungeon prefers level-appropriate options and shows coun
   assert.match(result,/Then follow the remaining quest chain in order/);
   assert.match(result,/data-task-quest-id="2933"[^>]*>[\s\S]*?Required prerequisite · counted in matrix/);
   assert.match(result,/8 objectives \+ 5 prerequisites/);
+});
+
+test("every remaining dungeon has a counted objective for all Horde class/race profiles, or is level-locked", () => {
+  const classes = ["Warrior","Paladin","Hunter","Rogue","Priest","Shaman","Mage","Warlock","Druid"];
+  const races = ["Orc","Undead","Tauren","Troll","Skyborne"];
+  for (const className of classes) for (const race of races) {
+    for (const level of [1,10,20,30,40,50,60]) {
+      const character = member({className,race,level});
+      const matrix = characterDungeonMatrix(character);
+      assert.equal(matrix.cells.length,32);
+      const total = new Set();
+      for (const cell of matrix.cells) {
+        const label = `${className}/${race}/${level}/${cell.dungeon.id}`;
+        assert.ok(["incomplete","level-locked"].includes(cell.status),label);
+        assert.equal(cell.status === "level-locked",cell.total === 0,label);
+        if (level === 60) assert.ok(cell.total > 0,label);
+        const ordered = ids(cell.eligible);
+        assert.equal(new Set(ordered).size,cell.total,label);
+        for (const quest of cell.eligible) {
+          total.add(quest.id);
+          assert.ok(questAvailableToCharacter(quest.id,character),label);
+          for (const pre of requiredQuestSteps(quest.id,character)) {
+            assert.ok(ordered.indexOf(pre.id) >= 0 && ordered.indexOf(pre.id) < ordered.indexOf(quest.id),label + ":" + quest.id);
+          }
+        }
+      }
+      assert.equal(matrix.total,total.size);
+    }
+  }
+});
+
+test("one-time shared and dungeon-start quests count, along with their complete required chains", () => {
+  const character = member();
+  for (const [dungeon, objectives, prerequisites] of [
+    ["wailing-caverns",[962,1491,1486],[865]],
+    ["scarlet-graveyard",[1113],[1109]],
+    ["scarlet-library",[1113],[1109]],
+    ["scarlet-armory",[1113],[1109]],
+    ["scarlet-cathedral",[1113],[1109]],
+    ["uldaman",[2202,2418],[2258]],
+    ["maraudon",[7066],[]],
+    ["sunken-temple",[1445],[1424,1429,1444]],
+    ["blackmaw-hold",[92070],[]],
+    ["upper-blackrock-spire",[5160,5047],[]]
+  ]) {
+    const cell = row(character,dungeon);
+    assert.ok(objectives.every(id => ids(cell.objectives).includes(id)),dungeon);
+    assert.ok(prerequisites.every(id => ids(cell.eligible).includes(id)),dungeon);
+  }
+  assert.ok(!ids(row(character,"razorfen-downs").eligible).includes(6626)); // unrelated outdoor task
+  for (const [dungeon,optionalLeadIns] of [["blackrock-depths",[4324,4133]],["upper-blackrock-spire",[4769]]]) {
+    const cell = row(character,dungeon);
+    assert.ok(optionalLeadIns.every(id => !ids(cell.eligible).includes(id)));
+    const displayed = buildQuestFlows(guide(dungeon).entries,character);
+    const steps = displayed.series.flatMap(group => group.steps);
+    assert.ok(optionalLeadIns.every(id => steps.some(q => q.id===id && q.context.startsWith("Optional lead-in"))));
+  }
+});
+
+test("Blackmaw Reclamation counts all ten sequential and parallel prerequisite steps", () => {
+  const character = member({level:47});
+  const order = [86746,86752,86791,86777,86792,86796,86797,86798,87346,86814,92065];
+  const cell = row(character,"blackmaw-hold");
+  assert.deepEqual(ids(cell.eligible).filter(id => order.includes(id)),order);
+  assert.deepEqual(ids(flow("blackmaw-hold",character,92065)).filter(id=>order.includes(id)),order);
+  assert.deepEqual(ids(requiredQuestSteps(86797,character)),[86777,86792,86796]);
+  const prep = dungeonPreparation(guide("blackmaw-hold"),character);
+  assert.equal(prep.steps.find(step => step.quest.id===86746).action,"Pick up");
+  assert.deepEqual(ids(prep.steps.find(step => step.quest.id===92065).before),[86814]);
+  assert.equal(row({...character,completedQuestIds:order},"blackmaw-hold").count,order.length);
+});
+
+test("BRD and the Warlock Sunken Temple class chain count only the qualifying alternate route", () => {
+  const brd = "blackrock-depths";
+  const character = member({level:60});
+  const longPath = [3441,3442,3443,3452,3453,3454,3462,3463,3481,4022];
+  const short = row(character,brd);
+  assert.ok(ids(short.eligible).includes(4023));
+  assert.ok(longPath.every(id => !ids(short.eligible).includes(id)));
+  const alternative = {...character,completedQuestIds:longPath};
+  const long = row(alternative,brd);
+  assert.equal(long.total,short.total+9);
+  assert.equal(long.count,10);
+  assert.ok(!ids(long.eligible).includes(4023));
+  assert.deepEqual(ids(long.eligible).filter(id=>longPath.includes(id)),longPath);
+  assert.deepEqual(ids(flow(brd,alternative,4024)).filter(id=>longPath.includes(id)),longPath);
+  assert.deepEqual(ids(requiredQuestSteps(4024,{...character,activeQuestIds:[4022]})),[4022]);
+  assert.equal(dungeonPreparation(guide(brd),alternative).steps.find(step=>step.quest.id===4024).blocked,false);
+  assert.deepEqual(ids(nextQuestPrerequisites(4024,character,questIdSet(longPath),questIdSet([]),true)),[]);
+  const warlock = member({className:"Warlock",race:"Orc",level:50});
+  const st = "sunken-temple";
+  assert.ok(ids(row(warlock,st).eligible).includes(8420));
+  assert.ok(!ids(row(warlock,st).eligible).includes(8419));
+  const introductory = {...warlock,completedQuestIds:[8419]};
+  assert.ok(ids(row(introductory,st).eligible).includes(8419));
+  assert.ok(!ids(row(introductory,st).eligible).includes(8420));
+  assert.equal(row(introductory,st).total,row(warlock,st).total);
+  assert.equal(dungeonPreparation(guide(st),introductory).steps.find(step=>step.quest.id===8421).blocked,false);
+  assert.deepEqual(ids(nextQuestPrerequisites(8421,warlock,questIdSet([8419]),questIdSet([]),true)),[]);
+  assert.ok(!ids(row(character,st).eligible).includes(8419));
 });
