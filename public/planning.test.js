@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildDungeonPlan, planningPage } from "./planning.js";
-import { dungeonQuestById } from "./dungeon-quests.js";
+import { buildDungeonPlan, characterDungeonMatrix, planningPage } from "./planning.js";
+import { dungeonQuestById, questIdSet } from "./dungeon-quests.js";
 import { countRecentSims, latestReports } from "./sim-reports.js";
+import { esc } from "./ui.js";
 
 test("dungeon recommendations prioritize shared active quests and expose completion counts", () => {
   const guide = dungeonQuestById.get("ragefire-chasm");
@@ -131,6 +132,66 @@ test("Uldaman matrix requirements identify exactly the one missing counted quest
     progress.completed.available = false;
     assert.match(requirements(renderDungeon()), /Completion history is unavailable/);
     assert.doesNotMatch(requirements(renderDungeon()), /data-matrix-missing-quest-id/);
+  } finally {
+    if (location === undefined) delete globalThis.location;
+    else globalThis.location = location;
+  }
+});
+
+test("every dungeon breakdown matches the Planner's exact counted and missing quest IDs for all Horde profiles", () => {
+  const classes = ["Warrior","Paladin","Hunter","Rogue","Priest","Shaman","Mage","Warlock","Druid"];
+  const races = ["Orc","Undead","Tauren","Troll","Skyborne"];
+  const location = globalThis.location;
+  globalThis.location = { search: "" };
+  function verify(character) {
+    const { completedQuestIds, activeQuestIds, completedAvailable, activeAvailable, ...profile } = character;
+    const progress = {
+      completed: { available: completedAvailable, quests: completedQuestIds.map(id => ({ id, name: "Quest #" + id })) },
+      active: { available: activeAvailable, quests: activeQuestIds.map(id => ({ id, name: "Quest #" + id })) }
+    };
+    const html = planningPage("character", { progress }, profile).result;
+    const panels = new Map([...html.matchAll(/<details class="planner-details character-dungeon-quest"[^>]*><summary><span><strong>([^<]+)<\/strong><\/span><span class="subtle">([^<]+)<\/span><\/summary>([\s\S]*?)<\/details>/g)]
+      .map(([,dungeon,headline,body]) => [dungeon, {headline, body}]));
+    const matrix = characterDungeonMatrix(character);
+    assert.equal(panels.size, 32);
+    const done = questIdSet(completedQuestIds);
+    for (const cell of matrix.cells) {
+      const label = [character.className,character.race,character.level,cell.dungeon.id].join("/");
+      const panel = panels.get(esc(cell.dungeon.name));
+      assert.ok(panel,label);
+      const counted = [...panel.body.matchAll(/data-quest-id="(\d+)"[^>]*data-matrix-counted="true"/g)].map(m=>Number(m[1]));
+      assert.deepEqual(counted.sort((a,b)=>a-b),cell.eligible.map(q=>q.id).sort((a,b)=>a-b),label+" counted");
+      const summary = panel.body.match(/data-matrix-requirements[\s\S]*?<\/section>/)?.[0];
+      const missing = [...(summary ?? "").matchAll(/data-matrix-missing-quest-id="(\d+)"/g)].map(m=>Number(m[1]));
+      if (!cell.total) {
+        assert.equal(summary,undefined,label);
+        assert.match(panel.headline,/No level-eligible/,label);
+      } else if (cell.count === null) {
+        assert.match(summary,/Completion history is unavailable/,label);
+        assert.deepEqual(missing,[],label);
+      } else {
+        assert.equal(panel.headline,`${cell.count}/${cell.total} quests complete · ${cell.total-cell.count} missing`,label);
+        assert.deepEqual(missing,cell.eligible.filter(q=>!done.has(q.id)).map(q=>q.id),label+" missing");
+        assert.equal(missing.length,cell.total-cell.count,label);
+        assert.ok(summary.includes(`${cell.objectives.length} objectives + ${cell.prerequisites.length} prerequisites`),label);
+        assert.ok(cell.count !== cell.total || summary.includes("All counted quests complete"),label);
+      }
+    }
+  }
+  try {
+    for (const className of classes) for (const race of races) {
+      for (const level of [1,10,20,30,40,50,60]) {
+        const base = {id:1,slug:"test-character",name:"Test",className,race,level,completedAvailable:true,activeAvailable:true,completedQuestIds:[],activeQuestIds:[]};
+        const eligible = [...new Set(characterDungeonMatrix(base).cells.flatMap(cell=>cell.eligible.map(q=>q.id)))];
+        verify({...base,completedQuestIds:eligible.filter((_,i)=>i%3===0),activeQuestIds:eligible.filter((_,i)=>i%3===1)});
+        if (level === 60) verify({...base,completedQuestIds:eligible});
+      }
+    }
+    const warlock = {id:1,slug:"warlock",name:"Warlock",className:"Warlock",race:"Orc",level:60,completedAvailable:true,activeAvailable:true,
+      completedQuestIds:[3441,3442,3443,3452,3453,3454,3462,3463,3481,4022,8419],activeQuestIds:[4024,8421]};
+    verify(warlock);
+    verify({...warlock,completedAvailable:false,completedQuestIds:[],activeQuestIds:[]});
+    verify({...warlock,className:"Shaman",completedQuestIds:[7668,1048,1113,1109],activeQuestIds:[]});
   } finally {
     if (location === undefined) delete globalThis.location;
     else globalThis.location = location;
