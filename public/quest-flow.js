@@ -1,5 +1,5 @@
 import { questAvailableToCharacter } from "./quest-eligibility.js";
-import { questFlowRecords, questFlowBreadcrumbs, questFlowMinLevels } from "./quest-flow-data.js";
+import { questFlowRecords, questFlowBreadcrumbs, questFlowMinLevels, questFlowAlternativePrerequisites } from "./quest-flow-data.js";
 import { canonicalQuestId, dungeonQuestCatalog, questKindLabels, countsForDungeon, eligibleDungeonQuests, questIdSet, meetsQuestLevel } from "./dungeon-quests.js";
 import { dungeonById } from "./progress-catalog.js";
 
@@ -12,7 +12,7 @@ const append = (map, id, value) => {
   map.get(id).push(value);
 };
 for (const quest of records.values()) {
-  for (const before of quest.after) append(requiredSuccessors, before, quest.id);
+  for (const before of new Set([...quest.after, ...(questFlowAlternativePrerequisites.get(quest.id) ?? [])])) append(requiredSuccessors, before, quest.id);
 }
 for (const [before, after] of questFlowBreadcrumbs) {
   append(breadcrumbBefore, after, before);
@@ -28,17 +28,27 @@ for (const guide of dungeonQuestCatalog) {
     if (countsForDungeon(quest)) append(dungeonLocations, quest.id, dungeonById.get(guide.dungeonId)?.name);
   }
 }
-const required = id => records.get(id)?.after ?? [];
-const predecessors = id => [...required(id), ...(breadcrumbBefore.get(id) ?? [])];
-const successors = id => [...(requiredSuccessors.get(id) ?? []), ...(breadcrumbAfter.get(id) ?? [])];
 const eligible = (id, character) => (records.has(id) || catalogEntries.has(id)) && questAvailableToCharacter(id, character);
+const observedQuests = character => questIdSet([...(character.completedQuestIds ?? []), ...(character.activeQuestIds ?? [])]);
+function required(id, character, observed) {
+  const options = questFlowAlternativePrerequisites.get(id);
+  const base = records.get(id)?.after ?? [];
+  if (!options) return base;
+  const available = options.filter(option => eligible(option, character));
+  const completed = questIdSet(character.completedQuestIds);
+  const chosen = available.find(option => completed.has(option)) ??
+    available.find(option => observed.has(option)) ??
+    // Finishing Trinkets already unlocks the long A Taste of Flame route.
+    (id === 4024 && completed.has(3481) && available.includes(4022) ? 4022 : available[0]);
+  return [...base.filter(pre => !options.includes(pre)), ...(chosen == null ? [] : [chosen])];
+}
 const entryFor = id => {
   const entry = catalogEntries.get(id) ?? records.get(id) ?? { id, name: `Quest #${id}` };
   return { ...entry, minLevel: entry.minLevel ?? questFlowMinLevels.get(id) };
 };
 
-export function requiredQuestSteps(questId, character) {
-  return required(canonicalQuestId(questId)).filter(id => eligible(id, character)).map(entryFor);
+export function requiredQuestSteps(questId, character, observed = observedQuests(character)) {
+  return required(canonicalQuestId(questId), character, observed).filter(id => eligible(id, character)).map(entryFor);
 }
 
 
@@ -46,14 +56,15 @@ export function requiredQuestSteps(questId, character) {
 // transitive REQUIRED predecessors of those objectives, not the entire chain.
 // Do not seed from optional entries, follow-ups or optional breadcrumbs.
 export function dungeonReadiness(guide, character, observed = null) {
-  const objectives = eligibleDungeonQuests(guide, character, observed);
+  const known = observed ?? observedQuests(character);
+  const objectives = eligibleDungeonQuests(guide, character, known);
   const objectiveIds = new Set(objectives.map(quest => quest.id));
   const steps = new Map();
   const visited = new Set();
   function visit(quest) {
     if (visited.has(quest.id)) return;
     visited.add(quest.id);
-    requiredQuestSteps(quest.id, character).forEach(visit);
+    requiredQuestSteps(quest.id, character, known).forEach(visit);
     steps.set(quest.id, quest);
   }
   objectives.forEach(visit);
@@ -69,14 +80,15 @@ export function dungeonPreparation(guide, character) {
   const active = questIdSet(character.activeQuestIds);
   const hasCompletion = Boolean(character.completedAvailable && Array.isArray(character.completedQuestIds));
   const hasActive = Boolean(character.activeAvailable && Array.isArray(character.activeQuestIds));
-  const readiness = dungeonReadiness(guide, character, new Set([...completed, ...active]));
+  const known = new Set([...completed, ...active]);
+  const readiness = dungeonReadiness(guide, character, known);
   const unfinished = readiness.objectives.filter(quest => !completed.has(quest.id));
   const satisfied = new Set(completed);
   const seenEvidence = new Set();
   function satisfyEarlier(id) {
     if (seenEvidence.has(id)) return;
     seenEvidence.add(id);
-    for (const pre of requiredQuestSteps(id, character)) {
+    for (const pre of requiredQuestSteps(id, character, known)) {
       satisfied.add(pre.id);
       satisfyEarlier(pre.id);
     }
@@ -89,7 +101,7 @@ export function dungeonPreparation(guide, character) {
   function visit(quest) {
     if (visited.has(quest.id) || satisfied.has(quest.id)) return;
     visited.add(quest.id);
-    if (!active.has(quest.id)) requiredQuestSteps(quest.id, character).forEach(visit);
+    if (!active.has(quest.id)) requiredQuestSteps(quest.id, character, known).forEach(visit);
     needed.set(quest.id, quest);
   }
   unfinished.forEach(visit);
@@ -97,7 +109,7 @@ export function dungeonPreparation(guide, character) {
     const objective = readiness.objectiveIds.has(quest.id);
     const locations = (dungeonLocations.get(quest.id) ?? []).filter(Boolean);
     const isActive = active.has(quest.id);
-    const before = isActive ? [] : requiredQuestSteps(quest.id, character).filter(pre => !satisfied.has(pre.id));
+    const before = isActive ? [] : requiredQuestSteps(quest.id, character, known).filter(pre => !satisfied.has(pre.id));
     const levelLocked = !isActive && !meetsQuestLevel(quest, character);
     const blocked = !isActive && before.length > 0;
     const action = isActive ? "Continue" : levelLocked ? `Level ${quest.minLevel}+` :
@@ -132,6 +144,8 @@ function collectQuestIds(startIds, related, include) {
 // character's active log. With no completion snapshot, never assert it is missing.
 export function nextQuestPrerequisites(questId, character, completedIds, activeIds, hasCompletion) {
   const target = canonicalQuestId(questId);
+  const known = new Set([...completedIds, ...activeIds]);
+  const current = { ...character, completedQuestIds: [...completedIds] };
   if (completedIds.has(target) || activeIds.has(target)) return [];
   const steps = new Map();
   const visited = new Set();
@@ -142,15 +156,18 @@ export function nextQuestPrerequisites(questId, character, completedIds, activeI
       steps.set(id, entryFor(id));
       return;
     }
-    const before = requiredQuestSteps(id, character).filter(step => !completedIds.has(step.id));
+    const before = requiredQuestSteps(id, current, known).filter(step => !completedIds.has(step.id));
     if (!before.length && hasCompletion) steps.set(id, entryFor(id));
     else before.forEach(step => visit(step.id));
   }
-  requiredQuestSteps(target, character).forEach(step => visit(step.id));
+  requiredQuestSteps(target, current, known).forEach(step => visit(step.id));
   return [...steps.values()];
 }
 
-export function buildQuestFlows(quests, character) {
+export function buildQuestFlows(quests, character, known = observedQuests(character)) {
+  const before = id => required(id, character, known);
+  const predecessors = id => [...before(id), ...(breadcrumbBefore.get(id) ?? [])];
+  const successors = id => [...(requiredSuccessors.get(id) ?? []).filter(child => before(child).includes(id)), ...(breadcrumbAfter.get(id) ?? [])];
   const filtered = quests.filter(quest => questAvailableToCharacter(quest.id, character));
   const indexed = new Map(filtered.map(quest => [quest.id, quest]));
   // Explicit outdoor steps remain visible, but do not seed expansion into unrelated
@@ -168,7 +185,7 @@ export function buildQuestFlows(quests, character) {
   function describe(id, component) {
     const indexedEntry = indexed.get(id);
     const entry = indexedEntry ?? entryFor(id);
-    const before = required(id).filter(before => allowed(before) && component.has(before));
+    const requiredBefore = before(id).filter(pre => allowed(pre) && component.has(pre));
     const optionalBefore = (breadcrumbBefore.get(id) ?? []).filter(before => allowed(before) && component.has(before));
     const isContext = !indexedEntry || indexedEntry.kind === "context";
     let context = questKindLabels[entry.kind] ?? "";
@@ -185,7 +202,7 @@ export function buildQuestFlows(quests, character) {
       kind: isContext ? "context" : entry.kind,
       context,
       minLevel: entry.minLevel ?? questFlowMinLevels.get(id),
-      after: before.map(before => indexed.get(before) ?? entryFor(before)),
+      after: requiredBefore.map(pre => indexed.get(pre) ?? entryFor(pre)),
       optionalBefore: optionalBefore.map(before => indexed.get(before) ?? entryFor(before))
     };
   }

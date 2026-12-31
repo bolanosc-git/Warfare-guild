@@ -60,6 +60,7 @@ function characterDungeonQuestSection(character, progress, selectedDungeonId) {
     ...(progress?.active?.quests ?? []).map(quest => quest.id)
   ]);
   const observed = new Set([...completedIds, ...activeIds]);
+  const flowCharacter = { ...character, completedQuestIds: [...completedIds] };
   const selectedGuide = dungeonQuestById.get(selectedDungeonId);
   const selected = Boolean(selectedGuide?.entries.some(quest =>
     questAvailableToCharacter(quest.id, character)));
@@ -68,18 +69,18 @@ function characterDungeonQuestSection(character, progress, selectedDungeonId) {
     if (!guide?.entries?.length) return "";
     const entries = guide.entries.filter(quest => questAvailableToCharacter(quest.id, character));
     if (!entries.length) return "";
-    const readiness = dungeonReadiness(guide, character, observed);
+    const readiness = dungeonReadiness(guide, flowCharacter, observed);
     const goals = readiness.steps;
     const countedIds = new Set(goals.map(quest => quest.id));
     const eligibleGoals = guide.quests.filter(quest => questAvailableToCharacter(quest.id, character));
     const count = completedAvailable ? goals.filter(quest => completedIds.has(quest.id)).length : null;
     const locked = eligibleGoals.length - readiness.objectives.length;
     const summary = !goals.length
-      ? locked ? `No level-eligible dungeon objectives · ${locked} level-locked` : "Optional or dungeon-origin handoffs only"
+      ? locked ? `No level-eligible dungeon objectives · ${locked} level-locked` : "No counted objectives for this character"
       : count === null
         ? goals.length + ' dungeon quests & prerequisites · completion history unavailable'
         : count + '/' + goals.length + ' quests complete · ' + (goals.length - count) + ' missing';
-    const { series, standalone } = buildQuestFlows(entries, character);
+    const { series, standalone } = buildQuestFlows(entries, flowCharacter, observed);
     const renderStep = quest => {
       const complete = completedIds.has(quest.id);
       const active = activeIds.has(quest.id);
@@ -316,11 +317,11 @@ function dungeonMatrix(characters) {
     </td>`;
     const sortKeys = { name: character.name, completion };
     const cellHtml = cells.map(({ dungeon: { id, name }, total, count, status, hasDetails, classEligible, eligible, objectives, prerequisites }) => {
-      const label = status === "not-applicable" ? (hasDetails ? "Optional quests or handoffs only — no counted objectives" : "No objectives for this character's class/race") :
+      const label = status === "not-applicable" ? "No counted objectives for this character's class/race" :
         status === "level-locked" ? "Dungeon quest objectives require a higher character level" :
         status === "unknown" ? (!dungeonQuestById.get(id)?.entries?.length ? "No quests indexed" : `No Armory completion history · ${objectives.length} objectives + ${prerequisites.length} prerequisites`) :
         `${count} of ${total} quests complete · ${objectives.length} objectives + ${prerequisites.length} prerequisites${eligible.some(quest => quest.kind === "shared") ? " (includes shared objectives)" : ""}${classEligible.length > objectives.length ? " · additional objectives level-locked" : ""}`;
-      const value = status === "not-applicable" ? (hasDetails ? "Optional" : "N/A") :
+      const value = status === "not-applicable" ? "N/A" :
         status === "level-locked" ? "Level locked" :
         status === "unknown" ? (total ? "—/" + total : "No index") :
         (status === "complete" ? "✓" : "×") + " " + count + "/" + total;
@@ -347,7 +348,7 @@ function dungeonMatrix(characters) {
       <li class="matrix-incomplete"><span aria-hidden="true">×</span> Incomplete</li>
       <li class="matrix-unknown"><span aria-hidden="true">—</span> No history or quest index</li>
       <li class="matrix-level-locked">Level locked</li>
-      <li class="matrix-not-applicable">N/A / Optional only</li>
+      <li class="matrix-not-applicable">N/A</li>
     </ul>
   </div>`;
   const body = `<div class="matrix-scroll" data-matrix-scroll role="region" tabindex="0" aria-label="Scrollable dungeon quest matrix">
@@ -358,7 +359,7 @@ function dungeonMatrix(characters) {
     </table>
   </div>
   <p class="empty" data-matrix-empty role="status" hidden>No matching dungeons.</p>
-  <p class="panel-note">Quests shows completed / level-eligible dungeon objectives plus all required prerequisite steps, including outdoor and other-dungeon quests. Optional lead-ins, unrelated follow-ups and handoffs do not count. Shared quests count once in the character total; a shared quest's completion flag applies to each relevant wing.</p>`;
+  <p class="panel-note">Quests shows completed / level-eligible dungeon objectives plus all required prerequisite steps, including outdoor and other-dungeon quests. Only one qualifying route counts for alternative prerequisites. Optional lead-ins, unrelated follow-ups and handoffs do not count. Shared quests count once in the character total; a shared quest's completion flag applies to each relevant wing.</p>`;
   return collapsibleSection(title, "Scroll to compare dungeons and select a column heading to sort.", body, true, tools);
 }
 
